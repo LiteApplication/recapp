@@ -9,29 +9,36 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import cz.recapp.ui.theme.recordLight
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = inkDark,
+    onPrimary = onInkDark,
+    background = surfaceDark,
+    onSurface = inkDark,
+    onSurfaceVariant = inkMutedDark,
+    outline = borderStrongDark,
+    outlineVariant = hairlineDark,
+    error = recordDark,
+    onError = onRecordDark,
+    secondary = pendingDark,
+    tertiary = recordDark
+
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primary = inkLight,
+    onPrimary = onInkLight,
+    background = surfaceLight,
+    onSurface = inkLight,
+    onSurfaceVariant = inkMutedLight,
+    outline = borderStrongLight,
+    outlineVariant = hairlineLight,
+    error = recordLight,
+    onError = onRecordLight,
+    secondary = pendingLight,
+    tertiary = recordLight
 )
-
 @Composable
 fun RecappTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
