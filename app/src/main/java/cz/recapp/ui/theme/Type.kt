@@ -68,4 +68,4 @@ val Typography = Typography(
     bodySmall = RecappTypography.timestamp,
     labelLarge = RecappTypography.uiStrong,
     labelSmall = RecappTypography.label
-    )
+)

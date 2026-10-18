@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Recapp</string>
+    <string name="notes_waiting">%1$d notes are waiting for tonight</string>
+    <string name="record">Record</string>
+    <string name="notes">Notes</string>
+    <string name="press_record_to_start">Press Record to start.</string>
+    <string name="recording_press_to_stop">Recording... press to stop.</string>
+    <string name="stop_recording">Stop recording</string>
 </resources>
