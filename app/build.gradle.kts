@@ -58,4 +58,6 @@ dependencies {
     // LiteRT for local inference
     implementation(libs.litertlm.android)
 
+    implementation(libs.androidx.navigation.compose)
+
 }

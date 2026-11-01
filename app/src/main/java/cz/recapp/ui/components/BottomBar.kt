@@ -1,7 +1,8 @@
 package cz.recapp.ui.components
 
 import android.util.Log
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -44,6 +45,11 @@ fun BottomBar(
 ) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth()) {
+            repeat(2) { index ->
+                Box(Modifier.weight(1f).height(2.dp).background(if (index == selectedIndex) MaterialTheme.colorScheme.primary else Color.Transparent))
+            }
+        }
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp,

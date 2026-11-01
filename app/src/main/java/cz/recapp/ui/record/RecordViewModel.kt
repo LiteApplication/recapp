@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class RecordViewModel : ViewModel() {
-    private val _uiState = MutableStateFlow(RecordUiState(pendingNotes = 67))
+    private val _uiState = MutableStateFlow(RecordUiState(pendingNotes = 2))
     val uiState: StateFlow<RecordUiState> = _uiState.asStateFlow()
 
     private var timerJob: Job? = null

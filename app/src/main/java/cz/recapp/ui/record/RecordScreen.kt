@@ -24,29 +24,22 @@ import cz.recapp.ui.theme.RecappTheme
 import cz.recapp.ui.theme.RecappTypography
 
 @Composable
-fun RecordScreen(viewModel: RecordViewModel = viewModel()) {
+fun RecordScreen(onNotesClick: () -> Unit = {},viewModel: RecordViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    RecordContent(state = state, onRecordClick = viewModel::onRecordClick)
+    RecordContent(state = state, onRecordClick = viewModel::onRecordClick, onNotesClick = onNotesClick)
 }
 
 @Composable
-fun RecordContent(state: RecordUiState, onRecordClick: () -> Unit) {
+fun RecordContent(state: RecordUiState, onRecordClick: () -> Unit, onNotesClick: () -> Unit = {}) {
     MainScreen(
         title = stringResource(R.string.record),
-        footer = {
-            PendingNotesLink(
-                count = state.pendingNotes,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                onClick = {
-                    Log.e(
-                        TAG,
-                        "RecordContent: please purchase the subscription to access pending nodes",
-                    )
-                }
-            )
-        }
+        selectedTab = 0,
+        onTabSelected = { index ->
+            if (index == 1) {
+                onNotesClick()
+            }
+        },
+
     ) {
         Text(
             text = formatTime(state.seconds),
@@ -60,6 +53,7 @@ fun RecordContent(state: RecordUiState, onRecordClick: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+        PendingNotesLink(count = state.pendingNotes, onClick = onNotesClick)
     }
 }
 

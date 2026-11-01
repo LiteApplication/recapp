@@ -28,7 +28,7 @@ fun PendingNotesLink(count: Int, modifier: Modifier = Modifier, onClick: () -> U
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
     ) {
         Text(
-            text = stringResource(R.string.notes_waiting, count),
+            text = "●  " + stringResource(R.string.notes_waiting, count),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.secondary,
             textDecoration = TextDecoration.Underline
