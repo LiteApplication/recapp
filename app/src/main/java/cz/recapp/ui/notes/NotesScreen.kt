@@ -1,5 +1,6 @@
 package cz.recapp.ui.notes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -28,27 +30,41 @@ import java.util.Locale
 @Composable
 fun NotesScreen(viewModel: NotesViewModel = viewModel()) { //takes state from viewmodel
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    NotesContent(state = state)
+    NotesContent(
+        state = state,
+        onNoteClick = viewModel::onNoteClick,
+        onBackClick = viewModel::onBackClick,
+    )
 }
 
 @Composable
-fun NotesContent(state: NotesUiState) { //rows
+fun NotesContent(
+    state: NotesUiState,
+    onNoteClick: (Long) -> Unit,
+    onBackClick: () -> Unit,
+) { // draws the list or one opened note
+    val selected = state.notes.find { it.id == state.selectedNoteId }
     MainScreen(title = stringResource(R.string.notes)) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(state.notes, key = { it.id }) { note ->
-                NoteRow(note = note)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (selected != null) {
+            NoteDetail(note = selected, onBackClick = onBackClick)
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(state.notes, key = { it.id }) { note ->
+                    NoteRow(note = note, onClick = { onNoteClick(note.id) })
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun NoteRow(note: Note) { // draws one note
+private fun NoteRow(note: Note, onClick: () -> Unit) { // draws one note
     val waiting = note.summary == null // not processed overnight yet
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -68,6 +84,32 @@ private fun NoteRow(note: Note) { // draws one note
                     if (waiting) "Waiting for tonight" else "Transcribed",
             style = MaterialTheme.typography.bodySmall
         )
+    }
+}
+
+@Composable
+private fun NoteDetail(note: Note, onBackClick: () -> Unit) { // draws one opened note
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        TextButton(onClick = onBackClick) {
+            Text(text = "Back to notes")
+        }
+        Text(
+            text = note.title ?: formatDate(note.createdAt),
+            style = MaterialTheme.typography.headlineSmall
+        )
+        Text(
+            text = "${formatDate(note.createdAt)} · ${formatDuration(note.durationSeconds)}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(text = "Abstract", style = MaterialTheme.typography.labelLarge)
+        Text(text = note.summary ?: "Waiting for tonight")
+        Text(text = "Transcript", style = MaterialTheme.typography.labelLarge)
+        Text(text = note.transcript ?: "Waiting for tonight")
     }
 }
 

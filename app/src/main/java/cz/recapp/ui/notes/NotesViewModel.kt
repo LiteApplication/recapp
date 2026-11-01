@@ -4,10 +4,19 @@ import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 class NotesViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(NotesUiState(notes = mockNotes()))
     val uiState: StateFlow<NotesUiState> = _uiState.asStateFlow()
+
+    fun onNoteClick(id: Long) { // user opened a note
+        _uiState.update { it.copy(selectedNoteId = id) }
+    }
+
+    fun onBackClick() { // user went back to the list
+        _uiState.update { it.copy(selectedNoteId = null) }
+    }
 }
 
 //temporary fake notes
