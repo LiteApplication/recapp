@@ -6,4 +6,6 @@
     <string name="press_record_to_start">Press Record to start.</string>
     <string name="recording_press_to_stop">Recording... press to stop.</string>
     <string name="stop_recording">Stop recording</string>
+    <string name="recording_channel">Recording</string>
+    <string name="recording_notification_title">Recording in progress</string>
 </resources>

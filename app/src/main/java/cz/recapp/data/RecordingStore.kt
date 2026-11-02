@@ -1,0 +1,105 @@
+package cz.recapp.data
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.util.Log
+import cz.recapp.TAG
+import cz.recapp.ui.notes.Note
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+
+/**
+ * On-disk storage for recordings, this class also handles the pormotion from a .part (partial
+ * recording) to ogg file when it's done recording. for the id of the recording we pick the
+ * millisecond since epoch to ensure it's unique and represents somethin even without a database.
+ */
+class RecordingStore(context: Context) {
+    private val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+
+    private val _count = MutableStateFlow(0)
+
+    /** Number of saved recordings (not including one in progress). */
+    val count: StateFlow<Int> = _count.asStateFlow()
+
+    init {
+        refreshCount()
+    }
+
+    fun newPartFile(id: Long): File = File(dir, "$id$PART_SUFFIX")
+
+    fun hasEnoughSpace(): Boolean = dir.usableSpace > MIN_FREE_BYTES
+
+    /**
+     * Promotes [part] to a finished recording. Recordings with no audio data are discarded.
+     * @return the final file, or null if nothing was kept.
+     */
+    @Synchronized
+    fun finalize(part: File): File? {
+        if (!part.exists()) return null
+        if (part.length() < MIN_VALID_BYTES) {
+            part.delete()
+            refreshCount()
+            return null
+        }
+        val final = File(dir, part.name.removeSuffix(".part"))
+        val kept = if (part.renameTo(final)) final else null
+        if (kept == null) Log.e(TAG, "Could not finalize ${part.name}")
+        refreshCount()
+        return kept
+    }
+
+    /** Finalizes every leftover `.part` file. Call once at process start, before any recording. */
+    @Synchronized
+    fun recoverOrphans(): Int {
+        val orphans = dir.listFiles { f -> f.name.endsWith(PART_SUFFIX) }.orEmpty()
+        orphans.forEach {
+            Log.w(TAG, "Recovering interrupted recording ${it.name}")
+            finalize(it)
+        }
+        return orphans.size
+    }
+
+    /** Saved recordings, newest first, in the shared [Note] format (transcript/summary pending). */
+    fun loadNotes(): List<Note> =
+        dir.listFiles { f -> f.name.endsWith(FINAL_SUFFIX) }.orEmpty()
+            .mapNotNull { file ->
+                val id = file.name.removeSuffix(FINAL_SUFFIX).toLongOrNull() ?: return@mapNotNull null
+                Note(
+                    id = id,
+                    title = null,
+                    createdAt = id,
+                    durationSeconds = durationSeconds(file),
+                    audioPath = file.absolutePath,
+                    transcript = null,
+                    summary = null,
+                )
+            }
+            .sortedByDescending { it.createdAt }
+
+    private fun durationSeconds(file: File): Int {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ((ms?.toLongOrNull() ?: 0L) / 1000).toInt()
+        } catch (e: Exception) {
+            0
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun refreshCount() {
+        _count.value = dir.listFiles { f -> f.name.endsWith(FINAL_SUFFIX) }?.size ?: 0
+    }
+
+    private companion object {
+        const val DIR_NAME = "recordings"
+        const val FINAL_SUFFIX = ".ogg"
+        const val PART_SUFFIX = ".ogg.part"
+        const val MIN_VALID_BYTES = 200L
+        const val MIN_FREE_BYTES = 50L * 1024 * 1024
+    }
+}
