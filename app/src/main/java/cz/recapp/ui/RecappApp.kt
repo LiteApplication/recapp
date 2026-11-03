@@ -62,7 +62,7 @@ fun RecappApp() {
         composable("detail/{noteId}") { entry ->
             val noteId = entry.arguments
                 ?.getString("noteId")
-                ?.toIntOrNull()
+                ?.toLongOrNull()
 
             if (noteId != null) {
                 NoteDetailScreen(

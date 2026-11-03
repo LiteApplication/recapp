@@ -2,8 +2,6 @@
 package cz.recapp.ui.notes
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,11 +15,14 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 
 @Composable
 fun NoteDetailScreen(
-    noteId: Int,
+    noteId: Long,
     onBack: () -> Unit
 ) {
     val note = demoNotes.firstOrNull { it.id == noteId }
         ?: return
+
+    val waiting = note.transcript == null
+    val dateLabel = formatNoteDate(note.createdAt)
 
     var isPlaying by rememberSaveable(noteId) {
         mutableStateOf(false)
@@ -57,20 +58,25 @@ fun NoteDetailScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Text(
-                text = note.title,
+                text = note.title ?: dateLabel,
                 style = RecappTypography.noteTitle
             )
 
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = "${note.dateLabel} · ${formatNoteTime(note.durationSeconds)} · Transcribed on this device",
+                text = "$dateLabel · ${formatNoteTime(note.durationSeconds)} · " +
+                        if (waiting) {
+                            "Waiting for tonight"
+                        } else {
+                            "Transcribed on this device"
+                        },
                 style = MaterialTheme.typography.bodySmall
             )
 
             Spacer(Modifier.height(28.dp))
 
-            if (note.waiting) {
+            if (waiting) {
                 Text(
                     "Waiting for tonight",
                     style = MaterialTheme.typography.titleMedium
@@ -88,7 +94,7 @@ fun NoteDetailScreen(
                 Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = note.summary,
+                    text = note.summary ?: "Summary not available yet.",
                     style = MaterialTheme.typography.bodyLarge
                 )
 
@@ -101,38 +107,14 @@ fun NoteDetailScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                note.transcript.forEach { segment ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (position.toInt() >= segment.startSecond && note.transcript.lastOrNull { it.startSecond <= position.toInt() } == segment) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else MaterialTheme.colorScheme.background)
-                            .clickable {
-                                isPlaying = true
-                                position = segment.startSecond.toFloat()
-                            }
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = formatNoteTime(segment.startSecond),
-                            style = RecappTypography.timestamp
-                        )
-
-                        Text(
-                            text = segment.text,
-                            style = RecappTypography.noteBody,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                }
+                Text(
+                    text = note.transcript.orEmpty(),
+                    style = RecappTypography.noteBody
+                )
             }
         }
 
-        if (!note.waiting) {
+        if (!waiting) {
             HorizontalDivider()
 
             Column(

@@ -22,84 +22,77 @@ data class TranscriptSegment(
     val text: String
 )
 
-data class NoteUi(
-    val id: Int,
-    val title: String,
-    val durationSeconds: Int,
-    val dateLabel: String,
-    val waiting: Boolean,
-    val preview: String = "",
-    val summary: String = "",
-    val transcript: List<TranscriptSegment> = emptyList()
-)
-
 // Temporary data - later replaced by the Room database
-val demoNotes = listOf(
-    NoteUi(
-        id = 1,
-        title = "Today, 11:20",
-        durationSeconds = 192,
-        dateLabel = "Today, 11:20",
-        waiting = true
-    ),
-    NoteUi(
-        id = 2,
-        title = "Today, 08:05",
-        durationSeconds = 48,
-        dateLabel = "Today, 08:05",
-        waiting = true
-    ),
-    NoteUi(
-        id = 3,
-        title = "We moved the signing to the fourteenth",
-        durationSeconds = 78,
-        dateLabel = "Yesterday, 18:42",
-        waiting = false,
-        preview = "I just got off the phone with the notary. She can only do the morning, so ten o'clock at her office.",
-        summary = "The notary moved the signing to the 14th at 10:00, at her office. She sends the revised deed on Monday; read it before signing. Bring both passports and the old deed. Marc signs by proxy if he cannot move his flight.",
-        transcript = listOf(
-            TranscriptSegment(
-                0,
-                "We moved the signing to the fourteenth."
-            ),
-            TranscriptSegment(
-                5,
-                "I just got off the phone with the notary. She can only do the morning, so ten o'clock at her office."
-            ),
-            TranscriptSegment(
-                19,
-                "She will send the revised deed by Monday, and I need to read it before we sign anything."
-            )
-        )
-    ),
-    NoteUi(
-        id = 4,
-        title = "Documents to bring on the fourteenth",
-        durationSeconds = 120,
-        dateLabel = "4 Oct, 15:10",
-        waiting = false,
-        preview = "Passports for both of us, the old deed, and ask the notary whether a certified copy is enough for the bank.",
-        summary = "Bring both passports and the old deed. Ask the notary about the certified copy.",
-        transcript = listOf(
-            TranscriptSegment(
-                0,
-                "We need our passports and the old deed."
-            ),
-            TranscriptSegment(
-                100,
-                "Ask the notary if a certified copy is enough for the bank."
-            )
+val demoNotes: List<Note> = run {
+    val now = System.currentTimeMillis()
+    val hour = 60 * 60 * 1000L
+    val day = 24 * hour
+
+    listOf(
+        Note(
+            id = 1L,
+            title = null,
+            createdAt = now - hour,
+            durationSeconds = 192,
+            audioPath = "",
+            transcript = null,
+            summary = null
+        ),
+        Note(
+            id = 2L,
+            title = null,
+            createdAt = now - 4 * hour,
+            durationSeconds = 48,
+            audioPath = "",
+            transcript = null,
+            summary = null
+        ),
+        Note(
+            id = 3L,
+            title = "We moved the signing to the fourteenth",
+            createdAt = now - day,
+            durationSeconds = 78,
+            audioPath = "",
+            transcript = """
+                We moved the signing to the fourteenth.
+                I just got off the phone with the notary. She can only do the morning, so ten o'clock at her office.
+                She will send the revised deed by Monday, and I need to read it before we sign anything.
+            """.trimIndent(),
+            summary = "The notary moved the signing to the 14th at " +
+                    "10:00, at her office. She sends the revised deed " +
+                    "on Monday; read it before signing. Bring both " +
+                    "passports and the old deed. Marc signs by proxy " +
+                    "if he cannot move his flight."
+        ),
+        Note(
+            id = 4L,
+            title = "Documents to bring on the fourteenth",
+            createdAt = now - 3 * day,
+            durationSeconds = 120,
+            audioPath = "",
+            transcript = """
+                We need our passports and the old deed.
+                Ask the notary if a certified copy is enough for the bank.
+            """.trimIndent(),
+            summary = "Bring both passports and the old deed. " +
+                    "Ask the notary about the certified copy."
         )
     )
-)
+}
 
 fun formatNoteTime(seconds: Int): String =
     "%02d:%02d".format(seconds / 60, seconds % 60)
 
+fun formatNoteDate(createdAt: Long): String =
+    java.text.SimpleDateFormat(
+        "dd MMM, HH:mm",
+        java.util.Locale.getDefault()
+    ).format(java.util.Date(createdAt))
+
 @Composable
 fun NotesScreen(
     onRecordClick: () -> Unit = {},
-    onNoteClick: (Int) -> Unit = {},
+    onNoteClick: (Long) -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
     var searchQuery by rememberSaveable {
@@ -110,13 +103,10 @@ fun NotesScreen(
         if (searchQuery.isBlank()) {
             true
         } else {
-            !note.waiting && (
-                    note.title.contains(searchQuery, ignoreCase = true) ||
-                            note.preview.contains(searchQuery, ignoreCase = true) ||
-                            note.summary.contains(searchQuery, ignoreCase = true) ||
-                            note.transcript.any {
-                                it.text.contains(searchQuery, ignoreCase = true)
-                            }
+            note.transcript != null && (
+                    note.title?.contains(searchQuery, ignoreCase = true) == true||
+                            note.summary?.contains(searchQuery, ignoreCase = true) == true||
+                            note.transcript.contains(searchQuery, ignoreCase = true)
                     )
         }
     }
@@ -168,14 +158,14 @@ fun NotesScreen(
             Spacer(Modifier.height(24.dp))
 
             if (searchQuery.isBlank()) {
-                SectionLabel("TODAY")
+                SectionLabel("WAITING")
 
-                demoNotes.filter { it.waiting }.forEach { note ->
+                demoNotes.filter { it.transcript == null }.forEach { note ->
                     NoteRow(note) { onNoteClick(note.id) }
                 }
 
                 Spacer(Modifier.height(20.dp))
-                SectionLabel("EARLIER")
+                SectionLabel("TRANSCRIBED")
             } else {
                 Text(
                     text = "${matchingNotes.size} notes",
@@ -185,7 +175,7 @@ fun NotesScreen(
             }
 
             val visibleNotes = if (searchQuery.isBlank()) {
-                demoNotes.filter { !it.waiting }
+                demoNotes.filter { it.transcript != null }
             } else {
                 matchingNotes
             }
@@ -195,11 +185,11 @@ fun NotesScreen(
                     onNoteClick(note.id)
                 }
             }
-
+            val pendingCount = demoNotes.count { it.transcript == null }
             if (searchQuery.isNotBlank()) {
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    "2 notes are waiting for tonight and are not searched yet.",
+                    "$pendingCount notes are waiting for tonight and are not searched yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -220,9 +210,13 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun NoteRow(
-    note: NoteUi,
+    note: Note,
     onClick: () -> Unit
 ) {
+    val waiting = note.transcript == null
+    val dateLabel = formatNoteDate(note.createdAt)
+    val preview = note.transcript.orEmpty()
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -230,14 +224,14 @@ private fun NoteRow(
             .padding(vertical = 16.dp)
     ) {
         Text(
-            text = note.title,
+            text = note.title ?: dateLabel,
             style = RecappTypography.noteTitle
         )
 
-        if (note.preview.isNotEmpty()) {
+        if (preview.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = note.preview,
+                text = preview,
                 style = RecappTypography.notePreview,
                 maxLines = 2
             )
@@ -246,13 +240,13 @@ private fun NoteRow(
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = if (note.waiting) {
+            text = if (waiting) {
                 "${formatNoteTime(note.durationSeconds)}  •  Waiting for tonight"
             } else {
-                "${note.dateLabel}  •  ${formatNoteTime(note.durationSeconds)}  •  Transcribed"
+                "$dateLabel  •  ${formatNoteTime(note.durationSeconds)}  •  Transcribed"
             },
             style = MaterialTheme.typography.bodySmall,
-            color = if (note.waiting) {
+            color = if (waiting) {
                 MaterialTheme.colorScheme.secondary
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
