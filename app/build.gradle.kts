@@ -59,5 +59,5 @@ dependencies {
     implementation(libs.litertlm.android)
 
     implementation(libs.androidx.navigation.compose)
-
+    implementation(libs.androidx.media3.exoplayer)
 }

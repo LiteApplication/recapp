@@ -12,6 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cz.recapp.ui.theme.RecappTypography
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 
 @Composable
 fun NoteDetailScreen(
@@ -21,16 +24,8 @@ fun NoteDetailScreen(
     val note = demoNotes.firstOrNull { it.id == noteId }
         ?: return
 
-    val waiting = note.transcript == null
-    val dateLabel = formatNoteDate(note.createdAt)
-
-    var isPlaying by rememberSaveable(noteId) {
-        mutableStateOf(false)
-    }
-
-    var position by rememberSaveable(noteId) {
-        mutableFloatStateOf(0f)
-    }
+    val player = rememberAudioPlayer(audioPath = "") // empty path = the temporary test file
+    val currentSecond = player.positionSeconds.toInt()
 
     Column(
         modifier = Modifier
@@ -107,10 +102,31 @@ fun NoteDetailScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                Text(
-                    text = note.transcript.orEmpty(),
-                    style = RecappTypography.noteBody
-                )
+                note.transcript.forEach { segment ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (currentSecond >= segment.startSecond && note.transcript.lastOrNull { it.startSecond <= currentSecond } == segment) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else MaterialTheme.colorScheme.background)
+                            .clickable { player.playFrom(segment.startSecond.toFloat()) }
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            text = formatNoteTime(segment.startSecond),
+                            style = RecappTypography.timestamp
+                        )
+
+                        Text(
+                            text = segment.text,
+                            style = RecappTypography.noteBody,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
             }
         }
 
@@ -121,17 +137,17 @@ fun NoteDetailScreen(
                 modifier = Modifier.padding(16.dp)
             ) {
                 Slider(
-                    value = position,
-                    onValueChange = { position = it },
-                    valueRange = 0f..note.durationSeconds.toFloat()
+                    value = player.positionSeconds,
+                    onValueChange = { player.seekTo(it) },
+                    valueRange = 0f..player.durationSeconds.coerceAtLeast(1f)
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(formatNoteTime(position.toInt()))
-                    Text(formatNoteTime(note.durationSeconds))
+                    Text(formatNoteTime(currentSecond))
+                    Text(formatNoteTime(player.durationSeconds.toInt()))
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -141,9 +157,7 @@ fun NoteDetailScreen(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            position = (position - 10f).coerceAtLeast(0f)
-                        }
+                        onClick = { player.skipBy(-10f) }
                     ) {
                         Text("-10 s")
                     }
@@ -151,18 +165,18 @@ fun NoteDetailScreen(
                     Spacer(Modifier.width(8.dp))
 
                     Button(
-                        onClick = { isPlaying = !isPlaying }
+                        onClick = { player.togglePlayPause() }
                     ) {
-                        Text(if (isPlaying) "Ⅱ" else "▶")
+                        Icon(
+                            imageVector = if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (player.isPlaying) "Pause" else "Play"
+                        )
                     }
 
                     Spacer(Modifier.width(8.dp))
 
                     OutlinedButton(
-                        onClick = {
-                            position = (position + 10f)
-                                .coerceAtMost(note.durationSeconds.toFloat())
-                        }
+                        onClick = { player.skipBy(10f) }
                     ) {
                         Text("+10 s")
                     }
