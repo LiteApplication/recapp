@@ -10,4 +10,3 @@ data class Note(
     val transcript: String?, //transcript, can be null before app processed recording
     val summary: String?, //summary
 )
-

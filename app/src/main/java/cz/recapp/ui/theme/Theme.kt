@@ -30,6 +30,7 @@ private val LightColorScheme = lightColorScheme(
     primary = inkLight,
     onPrimary = onInkLight,
     background = surfaceLight,
+    surface = surfaceLight,
     onSurface = inkLight,
     onSurfaceVariant = inkMutedLight,
     outline = borderStrongLight,
@@ -41,7 +42,7 @@ private val LightColorScheme = lightColorScheme(
 )
 @Composable
 fun RecappTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit

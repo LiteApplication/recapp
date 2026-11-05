@@ -53,6 +53,7 @@ import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import cz.recapp.ui.RecappApp
 import cz.recapp.ui.record.RecordScreen
 import cz.recapp.ui.theme.RecappTheme
 import cz.recapp.ui.theme.RecappTypography
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RecappTheme {
-                RecordScreen()
+                RecappApp()
             }
         }
     }
