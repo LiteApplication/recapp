@@ -33,9 +33,41 @@ import cz.recapp.ui.theme.RecappTheme
 import cz.recapp.ui.theme.RecappTypography
 
 @Composable
-fun RecordScreen(onNotesClick: () -> Unit = {},viewModel: RecordViewModel = viewModel()) {
+fun RecordScreen(
+    onNotesClick: () -> Unit = {},
+    viewModel: RecordViewModel = viewModel { RecordViewModel(this[APPLICATION_KEY] as RecappApp) }
+) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    RecordContent(state = state, onRecordClick = viewModel::onRecordClick, onNotesClick = onNotesClick)
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        // recording works even if the notification is hidden, we only really need RECORD_AUDIO for foreground recording
+        if (granted[Manifest.permission.RECORD_AUDIO] == true) viewModel.onRecordClick()
+    }
+
+    RecordContent(
+        state = state,
+        onRecordClick = {
+            val hasMic = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasMic || state.isRecording) {
+                viewModel.onRecordClick()
+            } else {
+                // TODO: Take care of this in the permission screen
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    permissionLauncher.launch(
+                        arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+                    )
+                } else {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                }
+            }
+        },
+        onNotesClick = onNotesClick,
+    )
 }
 
 @Composable

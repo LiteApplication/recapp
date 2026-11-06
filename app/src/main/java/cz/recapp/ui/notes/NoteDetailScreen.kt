@@ -24,6 +24,9 @@ fun NoteDetailScreen(
     val note = demoNotes.firstOrNull { it.id == noteId }
         ?: return
 
+    val waiting = note.transcript == null
+    val dateLabel = formatNoteDate(note.createdAt)
+
     val player = rememberAudioPlayer(audioPath = "") // empty path = the temporary test file
     val currentSecond = player.positionSeconds.toInt()
 
@@ -102,31 +105,10 @@ fun NoteDetailScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                note.transcript.forEach { segment ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (currentSecond >= segment.startSecond && note.transcript.lastOrNull { it.startSecond <= currentSecond } == segment) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f) else MaterialTheme.colorScheme.background)
-                            .clickable { player.playFrom(segment.startSecond.toFloat()) }
-                            .padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = formatNoteTime(segment.startSecond),
-                            style = RecappTypography.timestamp
-                        )
-
-                        Text(
-                            text = segment.text,
-                            style = RecappTypography.noteBody,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant
-                    )
-                }
+                Text(
+                    text = note.transcript.orEmpty(),
+                    style = RecappTypography.noteBody
+                )
             }
         }
 
