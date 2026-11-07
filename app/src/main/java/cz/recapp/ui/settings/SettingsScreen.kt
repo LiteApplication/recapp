@@ -5,21 +5,30 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.text.format.Formatter
+import cz.recapp.RecappApp
+import cz.recapp.data.LocalModel
+import cz.recapp.data.ModelState
 import cz.recapp.ui.components.RadioOptionGroup
 import cz.recapp.ui.components.RecappBackTopBar
-import androidx.compose.foundation.layout.safeDrawingPadding
+import cz.recapp.ui.components.SectionLabel
+import cz.recapp.ui.components.SwitchRow
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
-    var wifiOnly by rememberSaveable { mutableStateOf(true) }
-    val prefs = LocalContext.current.getSharedPreferences("recapp", 0)
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("recapp", 0)
+    val downloader = (context.applicationContext as RecappApp).downloader
+    val models = LocalModel.entries
+    var model by rememberSaveable { mutableStateOf(LocalModel.fromId(prefs.getString("model_id", null))) }
+    val state = downloader.states.collectAsState().value.getValue(model)
+    var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
 
@@ -55,51 +64,76 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
 
         Spacer(Modifier.height(24.dp))
 
-        Text(
-            "Recapp on-device model",
-            style = MaterialTheme.typography.titleLarge
+        SectionLabel("CHOOSE A MODEL", startPadding = 0.dp)
+        RadioOptionGroup(
+            options = models.map { it.title },
+            supporting = models.map { "${it.tagline} · ${Formatter.formatShortFileSize(context, it.sizeBytes)}" },
+            selectedIndex = models.indexOf(model),
+            enabled = state !is ModelState.Downloading,
+            onSelect = {
+                model = models[it]
+                prefs.edit().putString("model_id", model.id).apply()
+            },
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
 
         LinearProgressIndicator(
-            progress = { 0f },
+            progress = {
+                when (val st = state) {
+                    is ModelState.Downloading -> st.bytes.toFloat() / st.total
+                    ModelState.Ready -> 1f
+                    is ModelState.Missing -> st.partialBytes.toFloat() / model.sizeBytes
+                    is ModelState.Failed -> st.partialBytes.toFloat() / model.sizeBytes
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(Modifier.height(12.dp))
-        Text("Model not downloaded")
+        Text(
+            when (val st = state) {
+                is ModelState.Downloading ->
+                    "Downloading ${Formatter.formatShortFileSize(context, st.bytes)} of ${Formatter.formatShortFileSize(context, st.total)}"
+                ModelState.Ready -> "${model.title} is downloaded and works offline"
+                is ModelState.Missing ->
+                    if (st.partialBytes > 0) "Download paused at ${Formatter.formatShortFileSize(context, st.partialBytes)}" else "Model not downloaded"
+                is ModelState.Failed -> st.reason
+            },
+            color = if (state is ModelState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
 
         Spacer(Modifier.height(16.dp))
 
-        Button(
-            onClick = {},
-            enabled = false,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Download model")
+        when (state) {
+            is ModelState.Downloading -> OutlinedButton(onClick = { downloader.cancel(model) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Pause download")
+            }
+            ModelState.Ready -> OutlinedButton(onClick = { downloader.delete(model) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Delete model")
+            }
+            else -> Button(onClick = { downloader.start(model, wifiOnly) }, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    if ((state as? ModelState.Missing)?.partialBytes?.let { it > 0 } == true ||
+                        (state as? ModelState.Failed)?.partialBytes?.let { it > 0 } == true
+                    ) "Resume download" else "Download ${model.title}"
+                )
+            }
         }
 
         Spacer(Modifier.height(32.dp))
         HorizontalDivider()
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Download on Wi-Fi only")
-            Checkbox(
-                checked = wifiOnly,
-                onCheckedChange = { wifiOnly = it }
-            )
-        }
+        SwitchRow(
+            label = "Download on Wi-Fi only",
+            checked = wifiOnly,
+            onCheckedChange = { wifiOnly = it; prefs.edit().putBoolean("wifi_only", it).apply() },
+        )
 
         HorizontalDivider()
 
         Spacer(Modifier.height(24.dp))
-        Text("TRANSCRIBE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionLabel("TRANSCRIBE", startPadding = 0.dp)
         RadioOptionGroup(
             options = listOf("At night while charging", "While charging", "As soon as the recording ends"),
             selectedIndex = schedule,

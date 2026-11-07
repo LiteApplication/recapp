@@ -173,9 +173,7 @@ private fun PermissionPanel(title: String, description: String, action: String, 
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = onClick,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(7.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(action, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }

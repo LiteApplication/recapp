@@ -1,7 +1,7 @@
 package cz.recapp.ui.components
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -23,6 +23,8 @@ fun RadioOptionGroup(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    supporting: List<String> = emptyList(), // optional second line per option
+    enabled: Boolean = true,
 ) {
     Column(modifier.selectableGroup()) {
         options.forEachIndexed { index, label ->
@@ -30,17 +32,25 @@ fun RadioOptionGroup(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .selectable(selected = index == selectedIndex, onClick = { onSelect(index) }, role = Role.RadioButton)
-                    .padding(horizontal = 4.dp),
+                    .selectable(selected = index == selectedIndex, enabled = enabled, onClick = { onSelect(index) }, role = Role.RadioButton)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadioButton(selected = index == selectedIndex, onClick = null)
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(start = 16.dp),
-                )
+                RadioButton(selected = index == selectedIndex, onClick = null, enabled = enabled)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = 0.38f) },
+                    )
+                    supporting.getOrNull(index)?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.let { c -> if (enabled) c else c.copy(alpha = 0.38f) },
+                        )
+                    }
+                }
             }
         }
     }

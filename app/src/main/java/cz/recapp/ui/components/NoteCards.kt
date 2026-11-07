@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cz.recapp.ui.theme.RecappIcons
@@ -135,12 +136,12 @@ fun NoteCard(
     }
 }
 
-/** Round 48dp button with a play / pause triangle, used by the cards and the note detail. */
+/** Round button (48dp by default) with a play / pause triangle, used by the cards and the note detail. */
 @Composable
-fun PlayButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PlayButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp) {
     FilledIconButton(
         onClick = onClick,
-        modifier = modifier.size(48.dp),
+        modifier = modifier.size(size),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -149,7 +150,7 @@ fun PlayButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
         Icon(
             if (isPlaying) RecappIcons.Pause else RecappIcons.Play,
             contentDescription = if (isPlaying) "Pause" else "Play audio",
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(size / 2),
         )
     }
 }

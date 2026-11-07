@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,7 +17,6 @@ import androidx.compose.ui.res.stringResource
 import cz.recapp.R
 import cz.recapp.ui.components.PlayButton
 import cz.recapp.ui.components.RecappBackTopBar
-import androidx.compose.foundation.layout.safeDrawingPadding
 
 @Composable
 fun NoteDetailScreen(
@@ -104,7 +106,9 @@ fun NoteDetailScreen(
             HorizontalDivider()
 
             Column(
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
             ) {
                 Slider(
                     value = player.positionSeconds,
@@ -126,22 +130,18 @@ fun NoteDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    OutlinedButton(
-                        onClick = { player.skipBy(-10f) }
-                    ) {
-                        Text("-10 s")
+                    FilledTonalIconButton(onClick = { player.skipBy(-10f) }) {
+                        Icon(Icons.Filled.Replay10, contentDescription = "Back 10 seconds")
                     }
 
                     Spacer(Modifier.width(8.dp))
 
-                    PlayButton(isPlaying = player.isPlaying, onClick = { player.togglePlayPause() })
+                    PlayButton(isPlaying = player.isPlaying, onClick = { player.togglePlayPause() }, size = 72.dp)
 
                     Spacer(Modifier.width(8.dp))
 
-                    OutlinedButton(
-                        onClick = { player.skipBy(10f) }
-                    ) {
-                        Text("+10 s")
+                    FilledTonalIconButton(onClick = { player.skipBy(10f) }) {
+                        Icon(Icons.Filled.Forward10, contentDescription = "Forward 10 seconds")
                     }
                 }
             }
