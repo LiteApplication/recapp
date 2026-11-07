@@ -9,4 +9,7 @@ data class Note(
     val audioPath: String, //where the audio is stored
     val transcript: String?, //transcript, can be null before app processed recording
     val summary: String?, //summary
+    //TODO: Not implemented yet - key points and unread are not generated / stored yet, only the mock notes have them
+    val keyPoints: List<String> = emptyList(), //short bullet points of the note
+    val unread: Boolean = false, //not opened yet
 )

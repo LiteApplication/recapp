@@ -1,26 +1,48 @@
-
 package cz.recapp.ui.notes
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import cz.recapp.R
+import cz.recapp.ui.components.ExpandChevron
 import cz.recapp.ui.components.MainScreen
-import cz.recapp.ui.theme.RecappTypography
-
-data class TranscriptSegment(
-    val startSecond: Int,
-    val text: String
-)
+import cz.recapp.ui.components.NoteCard
+import cz.recapp.ui.components.NoteListRow
+import cz.recapp.ui.components.NoteSummaryCard
+import cz.recapp.ui.components.NoteSurface
+import cz.recapp.ui.components.RecappTopBar
+import cz.recapp.ui.components.SearchField
+import cz.recapp.ui.components.SectionLabel
+import cz.recapp.ui.components.TranscribeNowButton
+import cz.recapp.ui.theme.RecappIcons
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 // Temporary data - later replaced by the Room database
 val demoNotes: List<Note> = run {
@@ -62,7 +84,13 @@ val demoNotes: List<Note> = run {
                     "10:00, at her office. She sends the revised deed " +
                     "on Monday; read it before signing. Bring both " +
                     "passports and the old deed. Marc signs by proxy " +
-                    "if he cannot move his flight."
+                    "if he cannot move his flight.",
+            keyPoints = listOf(
+                "Signing moved to the 14th, 10:00",
+                "Revised deed arrives Monday",
+                "Bring both passports and the old deed",
+            ),
+            unread = true
         ),
         Note(
             id = 4L,
@@ -75,7 +103,8 @@ val demoNotes: List<Note> = run {
                 Ask the notary if a certified copy is enough for the bank.
             """.trimIndent(),
             summary = "Bring both passports and the old deed. " +
-                    "Ask the notary about the certified copy."
+                    "Ask the notary about the certified copy.",
+            unread = true
         )
     )
 }
@@ -84,10 +113,40 @@ fun formatNoteTime(seconds: Int): String =
     "%02d:%02d".format(seconds / 60, seconds % 60)
 
 fun formatNoteDate(createdAt: Long): String =
-    java.text.SimpleDateFormat(
-        "dd MMM, HH:mm",
-        java.util.Locale.getDefault()
-    ).format(java.util.Date(createdAt))
+    SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(createdAt))
+
+private fun formatDuration(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+private fun dayDiff(createdAt: Long): Int {
+    fun startOfDay(t: Long) = Calendar.getInstance().apply {
+        timeInMillis = t
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    return ((startOfDay(System.currentTimeMillis()) - startOfDay(createdAt)) / (24 * 60 * 60 * 1000L)).toInt()
+}
+
+/** "Today · 09:12 · 4:12", "Yesterday · 1:05", "Mon · 2:48", "3 Nov · 0:52" (+ " · Waiting for tonight"). */
+private fun noteMeta(note: Note): String {
+    val days = dayDiff(note.createdAt)
+    val day = when {
+        days <= 0 -> "Today"
+        days == 1 -> "Yesterday"
+        days < 7 -> SimpleDateFormat("EEE", Locale.getDefault()).format(Date(note.createdAt))
+        else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(note.createdAt))
+    }
+    val parts = mutableListOf(day)
+    if (days <= 0) parts += SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.createdAt))
+    parts += formatDuration(note.durationSeconds)
+    if (note.transcript == null) parts += "Waiting for tonight"
+    return parts.joinToString(" · ")
+}
+
+private fun noteTitle(note: Note) = note.title ?: "Voice memo"
+
+private fun Note.matches(query: String): Boolean = transcript != null && (
+        title?.contains(query, ignoreCase = true) == true ||
+                summary?.contains(query, ignoreCase = true) == true ||
+                transcript.contains(query, ignoreCase = true))
 
 @Composable
 fun NotesScreen(
@@ -95,166 +154,135 @@ fun NotesScreen(
     onNoteClick: (Long) -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
-    var searchQuery by rememberSaveable {
-        mutableStateOf("")
-    }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    val clipboard = LocalClipboardManager.current
 
-    val matchingNotes = demoNotes.filter { note ->
-        if (searchQuery.isBlank()) {
-            true
-        } else {
-            note.transcript != null && (
-                    note.title?.contains(searchQuery, ignoreCase = true) == true||
-                            note.summary?.contains(searchQuery, ignoreCase = true) == true||
-                            note.transcript.contains(searchQuery, ignoreCase = true)
-                    )
-        }
-    }
+    LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
+
+    val transcribed = demoNotes.filter { it.transcript != null }.sortedByDescending { it.createdAt }
+    val waiting = demoNotes.filter { it.transcript == null }.sortedByDescending { it.createdAt }
 
     MainScreen(
-        title = "Notes",
-        selectedTab = 1,
-        onTabSelected = { index ->
-            if (index == 0) onRecordClick()
-        },
-        headerAction = {
-            TextButton(onClick = onSettingsClick) {
-                Text(
-                    "Settings",
-                    textDecoration = TextDecoration.Underline
-                )
+        topBar = {
+            RecappTopBar(title = stringResource(R.string.notes), large = true) {
+                // Not part of the design, but the settings need to stay reachable
+                IconButton(onClick = onSettingsClick) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                }
             }
-        }
+        },
+        selectedTab = 1,
+        onTabSelected = { index -> if (index == 0) onRecordClick() },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { searching = true },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                elevation = FloatingActionButtonDefaults.elevation(),
+            ) {
+                Icon(RecappIcons.Search, contentDescription = stringResource(R.string.search_notes))
+            }
+        },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Spacer(Modifier.height(16.dp))
+            if (searching) {
+                item {
+                    SearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = stringResource(R.string.search_notes),
+                        onClose = { searching = false; query = "" },
+                        focusRequester = searchFocus,
+                    )
+                }
+            }
 
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = {
-                    Text("Search notes")
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(7.dp),
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        TextButton(
-                            onClick = { searchQuery = "" }
-                        ) {
-                            Text("×")
+            if (query.isBlank()) {
+                transcribed.firstOrNull()?.let { note ->
+                    item(key = note.id) {
+                        NoteCard(
+                            title = noteTitle(note),
+                            meta = noteMeta(note),
+                            preview = note.summary ?: note.transcript,
+                            keyPoints = note.keyPoints,
+                            unread = note.unread,
+                            onClick = { onNoteClick(note.id) },
+                            //TODO: Not implemented yet - playing from the card, use the player of the detail screen
+                            onPlay = { onNoteClick(note.id) },
+                            onShowTranscript = { onNoteClick(note.id) },
+                            onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
+                            //TODO: Not implemented yet - sharing the note
+                            onShare = {},
+                        )
+                    }
+                }
+                transcribed.getOrNull(1)?.let { note ->
+                    item(key = note.id) {
+                        NoteSummaryCard(
+                            title = noteTitle(note),
+                            meta = noteMeta(note),
+                            preview = note.summary ?: note.transcript,
+                            unread = note.unread,
+                            onClick = { onNoteClick(note.id) },
+                        )
+                    }
+                }
+                val earlier = transcribed.drop(2) + waiting
+                if (earlier.isNotEmpty()) {
+                    item { SectionLabel(stringResource(R.string.earlier)) }
+                    item {
+                        NoteSurface {
+                            earlier.forEachIndexed { index, note ->
+                                val isWaiting = note.transcript == null
+                                NoteListRow(
+                                    title = noteTitle(note),
+                                    meta = noteMeta(note),
+                                    height = if (isWaiting) 64.dp else 60.dp,
+                                    onClick = { onNoteClick(note.id) },
+                                    showDivider = index > 0,
+                                ) {
+                                    if (isWaiting) {
+                                        //TODO: Not implemented yet - transcribing right away instead of tonight
+                                        TranscribeNowButton(onClick = {})
+                                    } else {
+                                        //TODO: Not implemented yet - the row should expand in place, for now it opens the note
+                                        ExpandChevron()
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            )
-
-            Spacer(Modifier.height(24.dp))
-
-            if (searchQuery.isBlank()) {
-                SectionLabel("WAITING")
-
-                demoNotes.filter { it.transcript == null }.forEach { note ->
-                    NoteRow(note) { onNoteClick(note.id) }
-                }
-
-                Spacer(Modifier.height(20.dp))
-                SectionLabel("TRANSCRIBED")
             } else {
-                Text(
-                    text = "${matchingNotes.size} notes",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            val visibleNotes = if (searchQuery.isBlank()) {
-                demoNotes.filter { it.transcript != null }
-            } else {
-                matchingNotes
-            }
-
-            visibleNotes.forEach { note ->
-                NoteRow(note) {
-                    onNoteClick(note.id)
+                val matching = demoNotes.filter { it.matches(query) }
+                item { SectionLabel("${matching.size} notes") }
+                items(matching, key = { it.id }) { note ->
+                    NoteSummaryCard(
+                        title = noteTitle(note),
+                        meta = noteMeta(note),
+                        preview = note.summary ?: note.transcript,
+                        unread = note.unread,
+                        onClick = { onNoteClick(note.id) },
+                    )
                 }
-            }
-            val pendingCount = demoNotes.count { it.transcript == null }
-            if (searchQuery.isNotBlank()) {
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "$pendingCount notes are waiting for tonight and are not searched yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (waiting.isNotEmpty()) {
+                    item {
+                        Text(
+                            "${waiting.size} notes are waiting for tonight and are not searched yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = RecappTypography.label,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(12.dp))
-}
-
-@Composable
-private fun NoteRow(
-    note: Note,
-    onClick: () -> Unit
-) {
-    val waiting = note.transcript == null
-    val dateLabel = formatNoteDate(note.createdAt)
-    val preview = note.transcript.orEmpty()
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 16.dp)
-    ) {
-        Text(
-            text = note.title ?: dateLabel,
-            style = RecappTypography.noteTitle
-        )
-
-        if (preview.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = preview,
-                style = RecappTypography.notePreview,
-                maxLines = 2
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = if (waiting) {
-                "${formatNoteTime(note.durationSeconds)}  •  Waiting for tonight"
-            } else {
-                "$dateLabel  •  ${formatNoteTime(note.durationSeconds)}  •  Transcribed"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (waiting) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        )
-    }
-
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
 }

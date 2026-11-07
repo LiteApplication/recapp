@@ -56,7 +56,6 @@ import com.google.ai.edge.litertlm.EngineConfig
 import cz.recapp.ui.RecappApp
 import cz.recapp.ui.record.RecordScreen
 import cz.recapp.ui.theme.RecappTheme
-import cz.recapp.ui.theme.RecappTypography
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

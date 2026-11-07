@@ -10,11 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import cz.recapp.ui.theme.RecappTypography
+import androidx.compose.ui.res.stringResource
+import cz.recapp.R
+import cz.recapp.ui.components.PlayButton
+import cz.recapp.ui.components.RecappBackTopBar
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 
 @Composable
 fun NoteDetailScreen(
@@ -34,20 +34,8 @@ fun NoteDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            TextButton(
-                onClick = onBack,
-                modifier = Modifier.heightIn(min = 48.dp)
-            ) {
-                Text("‹  Notes")
-            }
-        }
+        RecappBackTopBar(title = stringResource(R.string.notes), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -57,7 +45,7 @@ fun NoteDetailScreen(
         ) {
             Text(
                 text = note.title ?: dateLabel,
-                style = RecappTypography.noteTitle
+                style = MaterialTheme.typography.headlineSmall
             )
 
             Spacer(Modifier.height(12.dp))
@@ -86,7 +74,7 @@ fun NoteDetailScreen(
             } else {
                 Text(
                     "ABSTRACT",
-                    style = RecappTypography.label
+                    style = MaterialTheme.typography.labelMedium
                 )
 
                 Spacer(Modifier.height(12.dp))
@@ -100,14 +88,14 @@ fun NoteDetailScreen(
 
                 Text(
                     "TRANSCRIPT",
-                    style = RecappTypography.label
+                    style = MaterialTheme.typography.labelMedium
                 )
 
                 Spacer(Modifier.height(16.dp))
 
                 Text(
                     text = note.transcript.orEmpty(),
-                    style = RecappTypography.noteBody
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
         }
@@ -146,14 +134,7 @@ fun NoteDetailScreen(
 
                     Spacer(Modifier.width(8.dp))
 
-                    Button(
-                        onClick = { player.togglePlayPause() }
-                    ) {
-                        Icon(
-                            imageVector = if (player.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (player.isPlaying) "Pause" else "Play"
-                        )
-                    }
+                    PlayButton(isPlaying = player.isPlaying, onClick = { player.togglePlayPause() })
 
                     Spacer(Modifier.width(8.dp))
 

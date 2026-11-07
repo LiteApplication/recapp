@@ -1,0 +1,223 @@
+package cz.recapp.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cz.recapp.ui.theme.RecappIcons
+
+private val CardShape = RoundedCornerShape(24.dp)
+
+/** Rounded tonal surface that holds one note card or a group of rows. */
+@Composable
+fun NoteSurface(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val inner: @Composable () -> Unit = { Column(content = content) }
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = CardShape,
+            color = MaterialTheme.colorScheme.surfaceContainer, content = inner)
+    } else {
+        Surface(modifier = modifier.fillMaxWidth(), shape = CardShape,
+            color = MaterialTheme.colorScheme.surfaceContainer, content = inner)
+    }
+}
+
+@Composable
+private fun UnreadDot(modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(8.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .semantics { contentDescription = "Unread" }
+    )
+}
+
+@Composable
+private fun NoteHeader(title: String, meta: String, unread: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(meta, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (unread) UnreadDot(Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun NotePreview(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+/** Card for a note without the extras: title, meta line and a short preview. */
+@Composable
+fun NoteSummaryCard(title: String, meta: String, preview: String?, unread: Boolean, onClick: () -> Unit) {
+    NoteSurface(onClick = onClick) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            NoteHeader(title, meta, unread)
+            if (!preview.isNullOrBlank()) NotePreview(preview)
+        }
+    }
+}
+
+/** Expanded card: summary, key points, waveform with a play button and the quick actions. */
+@Composable
+fun NoteCard(
+    title: String,
+    meta: String,
+    preview: String?,
+    keyPoints: List<String>,
+    unread: Boolean,
+    onClick: () -> Unit,
+    onPlay: () -> Unit,
+    onShowTranscript: () -> Unit,
+    onCopy: () -> Unit,
+    onShare: () -> Unit,
+) {
+    NoteSurface(onClick = onClick) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NoteHeader(title, meta, unread)
+            if (!preview.isNullOrBlank()) NotePreview(preview)
+            if (keyPoints.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    keyPoints.forEach { point ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                            Text(point, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+            NoteWaveform(Modifier.padding(top = 4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                PlayButton(isPlaying = false, onClick = onPlay)
+                Row {
+                    TonalActionButton(RecappIcons.Transcript, "Show transcript", onShowTranscript)
+                    TonalActionButton(RecappIcons.Copy, "Copy text", onCopy)
+                    TonalActionButton(RecappIcons.Share, "Share", onShare)
+                }
+            }
+        }
+    }
+}
+
+/** Round 48dp button with a play / pause triangle, used by the cards and the note detail. */
+@Composable
+fun PlayButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledIconButton(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    ) {
+        Icon(
+            if (isPlaying) RecappIcons.Pause else RecappIcons.Play,
+            contentDescription = if (isPlaying) "Pause" else "Play audio",
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Borderless 44dp icon button for the actions of a card. */
+@Composable
+fun TonalActionButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+    ) {
+        Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** One row of the "Earlier" group; [trailing] is a chevron or a button. */
+@Composable
+fun NoteListRow(
+    title: String,
+    meta: String,
+    height: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+    showDivider: Boolean,
+    trailing: @Composable () -> Unit,
+) {
+    if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(meta, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing()
+    }
+}
+
+/** Outlined round button with a bolt: "transcribe this note now". */
+@Composable
+fun TranscribeNowButton(onClick: () -> Unit) {
+    OutlinedIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(44.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+    ) {
+        Icon(RecappIcons.Bolt, contentDescription = "Transcribe now", modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Decorative chevron at the end of a collapsed row. */
+@Composable
+fun ExpandChevron() {
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        Icon(
+            RecappIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

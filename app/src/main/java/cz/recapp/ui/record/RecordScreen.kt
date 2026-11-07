@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -27,10 +26,20 @@ import cz.recapp.R
 import cz.recapp.RecappApp
 import cz.recapp.TAG
 import cz.recapp.ui.components.MainScreen
-import cz.recapp.ui.components.PendingNotesLink
 import cz.recapp.ui.components.RecordButton
 import cz.recapp.ui.theme.RecappTheme
-import cz.recapp.ui.theme.RecappTypography
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import cz.recapp.ui.components.LiveWaveform
+import cz.recapp.ui.components.RecappTopBar
+import cz.recapp.ui.components.StatusChip
+import cz.recapp.ui.theme.RecappIcons
+import cz.recapp.ui.theme.TimerStyle
 
 @Composable
 fun RecordScreen(
@@ -67,34 +76,62 @@ fun RecordScreen(
             }
         },
         onNotesClick = onNotesClick,
+        onTranscribeModeClick = viewModel::onTranscribeModeClick,
     )
 }
 
 @Composable
-fun RecordContent(state: RecordUiState, onRecordClick: () -> Unit, onNotesClick: () -> Unit = {}) {
+fun RecordContent(
+    state: RecordUiState,
+    onRecordClick: () -> Unit,
+    onNotesClick: () -> Unit = {},
+    onTranscribeModeClick: () -> Unit = {},
+) {
     MainScreen(
-        title = stringResource(R.string.record),
-        selectedTab = 0,
-        onTabSelected = { index ->
-            if (index == 1) {
-                onNotesClick()
+        topBar = {
+            RecappTopBar(title = stringResource(R.string.app_name)) {
+                // Always transcribing right away, so there is nothing to choose
+                if (!state.transcribeImmediately) StatusChip(
+                    text = stringResource(if (state.transcribeNow) R.string.transcribe_now else R.string.transcribes_tonight),
+                    icon = if (state.transcribeNow) RecappIcons.Bolt else RecappIcons.Moon,
+                    onClick = onTranscribeModeClick,
+                )
             }
         },
-
+        selectedTab = 0,
+        onTabSelected = { index -> if (index == 1) onNotesClick() },
     ) {
-        Text(
-            text = formatTime(state.seconds),
-            style = RecappTypography.timer,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        RecordButton(isRecording = state.isRecording, onClick = onRecordClick)
-        Text(
-            text = if (state.isRecording) stringResource(R.string.recording_press_to_stop) else stringResource(R.string.press_record_to_start),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        PendingNotesLink(count = state.pendingNotes, onClick = onNotesClick)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterVertically),
+        ) {
+            Text(
+                text = formatTime(state.seconds),
+                style = TimerStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(96.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                LiveWaveform(
+                    isRecording = state.isRecording,
+                    levels = state.levels,
+                    modifier = Modifier.fillMaxHeight().padding(horizontal = 20.dp),
+                )
+            }
+            RecordButton(isRecording = state.isRecording, onClick = onRecordClick)
+            Text(
+                text = stringResource(if (state.isRecording) R.string.recording_press_to_stop else R.string.press_record_to_start),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -106,7 +143,6 @@ private fun formatTime(totalSeconds: Int): String =
 @Composable
 fun RecordContentPreview() {
     RecappTheme {
-        RecordContent(
-            RecordUiState(isRecording = true, seconds = 83, pendingNotes = 2), onRecordClick = {})
+        RecordContent(RecordUiState(isRecording = true, seconds = 83, levels = List(31) { (it % 7) / 7f }, pendingNotes = 2), onRecordClick = {})
     }
 }

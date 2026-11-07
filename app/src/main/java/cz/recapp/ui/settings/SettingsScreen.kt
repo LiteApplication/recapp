@@ -10,34 +10,36 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import cz.recapp.ui.components.RadioOptionGroup
+import cz.recapp.ui.components.RecappBackTopBar
 import androidx.compose.foundation.layout.safeDrawingPadding
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
     var wifiOnly by rememberSaveable { mutableStateOf(true) }
-    var overnight by rememberSaveable { mutableStateOf(true) }
+    val prefs = LocalContext.current.getSharedPreferences("recapp", 0)
+    // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
+    var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
-            .safeDrawingPadding()
     ) {
-        TextButton(
-            onClick = onBack,
-            modifier = Modifier.heightIn(min = 48.dp)
+        RecappBackTopBar(title = backLabel, onBack = onBack)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding()
         ) {
-            Text("‹  $backLabel")
-        }
-
-        Spacer(Modifier.height(24.dp))
 
         Text(
             "Local AI model",
-            style = MaterialTheme.typography.headlineLarge
+            style = MaterialTheme.typography.headlineMedium
         )
 
         Spacer(Modifier.height(16.dp))
@@ -55,7 +57,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
 
         Text(
             "Recapp on-device model",
-            style = MaterialTheme.typography.titleMedium
+            style = MaterialTheme.typography.titleLarge
         )
 
         Spacer(Modifier.height(16.dp))
@@ -97,18 +99,18 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
         HorizontalDivider()
 
         Spacer(Modifier.height(24.dp))
-        Text("TRANSCRIBE", style = MaterialTheme.typography.labelSmall)
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(7.dp)) {
-                Text(if (overnight) "At night while charging" else "While charging")
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(text = { Text("At night while charging") }, onClick = { overnight = true; expanded = false })
-                DropdownMenuItem(text = { Text("While charging") }, onClick = { overnight = false; expanded = false })
-            }
-        }
+        Text("TRANSCRIBE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RadioOptionGroup(
+            options = listOf("At night while charging", "While charging", "As soon as the recording ends"),
+            selectedIndex = schedule,
+            onSelect = {
+                //TODO: Not implemented yet - only the choice is saved, nothing transcribes yet
+                schedule = it
+                prefs.edit().putInt("transcribe_schedule", it).apply()
+            },
+        )
         Spacer(Modifier.height(24.dp))
         Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
     }
+        }
 }

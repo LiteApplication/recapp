@@ -16,9 +16,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.math.log10
 import kotlin.time.Duration.Companion.milliseconds
 
-data class RecordingState(val isRecording: Boolean = false, val seconds: Int = 0)
+/** [levels] are the latest microphone levels (0..1), oldest first, for the live waveform. */
+data class RecordingState(
+    val isRecording: Boolean = false,
+    val seconds: Int = 0,
+    val levels: List<Float> = emptyList(),
+)
+
+const val LEVEL_COUNT = 31 // bars of the live waveform
+private const val LEVEL_INTERVAL_MS = 80L
 
 /**
  * This class is what owns the [MediaRecorder] throughout the app, that way it's not tied to a
@@ -79,9 +88,10 @@ class RecordingController(
         _state.value = RecordingState(isRecording = true, seconds = 0)
         timerJob = scope.launch {
             while (true) {
-                delay(250.milliseconds)
+                delay(LEVEL_INTERVAL_MS.milliseconds)
                 val s = ((SystemClock.elapsedRealtime() - startedAt) / 1000).toInt()
-                if (s != _state.value.seconds) _state.value = _state.value.copy(seconds = s)
+                val level = readLevel(r)
+                _state.value = _state.value.copy(seconds = s, levels = (_state.value.levels + level).takeLast(LEVEL_COUNT))
             }
         }
         return true
@@ -105,6 +115,14 @@ class RecordingController(
         }
         file?.let { store.finalize(it) }
         _state.value = RecordingState()
+    }
+
+    /** Loudness since the last call as 0..1, on a dB scale so that quiet speech is still visible. */
+    private fun readLevel(r: MediaRecorder): Float {
+        val amplitude = runCatching { r.maxAmplitude }.getOrDefault(0)
+        if (amplitude <= 0) return 0f
+        val db = 20 * log10(amplitude / 32767.0)
+        return ((db + 50) / 50).coerceIn(0.0, 1.0).toFloat()
     }
 
     @Suppress("DEPRECATION")
