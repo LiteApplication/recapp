@@ -37,7 +37,9 @@ import cz.recapp.ui.components.NoteSurface
 import cz.recapp.ui.components.RecappTopBar
 import cz.recapp.ui.components.SearchField
 import cz.recapp.ui.components.SectionLabel
+import cz.recapp.data.TranscriptionState
 import cz.recapp.ui.components.TranscribeNowButton
+import cz.recapp.ui.components.TranscribingIndicator
 import cz.recapp.ui.theme.RecappIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -126,7 +128,7 @@ private fun dayDiff(createdAt: Long): Int {
 }
 
 /** "Today · 09:12 · 4:12", "Yesterday · 1:05", "Mon · 2:48", "3 Nov · 0:52" (+ " · Waiting for tonight"). */
-private fun noteMeta(note: Note): String {
+private fun noteMeta(note: Note, transcription: TranscriptionState? = null): String {
     val days = dayDiff(note.createdAt)
     val day = when {
         days <= 0 -> "Today"
@@ -137,7 +139,11 @@ private fun noteMeta(note: Note): String {
     val parts = mutableListOf(day)
     if (days <= 0) parts += SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.createdAt))
     parts += formatDuration(note.durationSeconds)
-    if (note.transcript == null) parts += "Waiting for tonight"
+    if (note.transcript == null) when (transcription) {
+        is TranscriptionState.Running -> null // the bolt turns into a progress circle instead
+        is TranscriptionState.Failed -> transcription.reason
+        null -> "Waiting for tonight"
+    }?.let { parts += it }
     return parts.joinToString(" · ")
 }
 
@@ -161,8 +167,10 @@ fun NotesScreen(
 
     LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
 
-    val transcribed = demoNotes.filter { it.transcript != null }.sortedByDescending { it.createdAt }
-    val waiting = demoNotes.filter { it.transcript == null }.sortedByDescending { it.createdAt }
+    val notes = rememberAllNotes()
+    val (transcriptions, manager) = rememberTranscriptions()
+    val transcribed = notes.filter { it.transcript != null }.sortedByDescending { it.createdAt }
+    val waiting = notes.filter { it.transcript == null }.sortedByDescending { it.createdAt }
 
     MainScreen(
         topBar = {
@@ -241,16 +249,19 @@ fun NotesScreen(
                         NoteSurface {
                             earlier.forEachIndexed { index, note ->
                                 val isWaiting = note.transcript == null
+                                val transcription = transcriptions[note.id]
                                 NoteListRow(
                                     title = noteTitle(note),
-                                    meta = noteMeta(note),
+                                    meta = noteMeta(note, transcription),
                                     height = if (isWaiting) 64.dp else 60.dp,
                                     onClick = { onNoteClick(note.id) },
                                     showDivider = index > 0,
                                 ) {
                                     if (isWaiting) {
-                                        //TODO: Not implemented yet - transcribing right away instead of tonight
-                                        TranscribeNowButton(onClick = {})
+                                        if (transcription is TranscriptionState.Running) {
+                                            TranscribingIndicator(progress = if (transcription.total == 0) null else transcription.done / transcription.total.toFloat())
+                                        }
+                                        else TranscribeNowButton(onClick = { manager.transcribeNow(note.id, note.audioPath) })
                                     } else {
                                         //TODO: Not implemented yet - the row should expand in place, for now it opens the note
                                         ExpandChevron()
@@ -261,7 +272,7 @@ fun NotesScreen(
                     }
                 }
             } else {
-                val matching = demoNotes.filter { it.matches(query) }
+                val matching = notes.filter { it.matches(query) }
                 item { SectionLabel("${matching.size} notes") }
                 items(matching, key = { it.id }) { note ->
                     NoteSummaryCard(

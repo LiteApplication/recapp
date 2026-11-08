@@ -1,0 +1,131 @@
+package cz.recapp.data
+
+import android.content.Context
+import android.util.Log
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import cz.recapp.TAG
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.sqrt
+
+/** Google's recommended prompt for Gemma 4 speech recognition. */
+const val TRANSCRIBE_PROMPT = "Transcribe the following speech segment in its original language.\n" +
+    "Follow these specific instructions for formatting the answer:\n" +
+    "* Only output the transcription, with no newlines.\n" +
+    "* When transcribing numbers, write the digits, i.e. write 1.7 and not one point seven, and write 3 instead of three."
+
+/**
+ * Gemma's audio encoder takes at most 30 s, so a recording is cut into chunks of at most [MAX_CHUNK_S]
+ * seconds, each cut at the quietest moment of the last part of the window so no word is split. The chunks
+ * are transcribed one after the other and the text is joined.
+ * //TODO: Not implemented yet - no context from the previous chunk is given to the next one (names/terms may differ between chunks)
+ */
+class Transcriber(private val context: Context, private val engines: ModelEngine) {
+
+    /** Calls [onProgress] with (chunks done, chunks total) as it goes. */
+    suspend fun transcribe(source: AudioSource, onProgress: (Int, Int) -> Unit = { _, _ -> }): String =
+        withContext(Dispatchers.Default) {
+            val pcm = File.createTempFile("transcribe", ".pcm", context.cacheDir)
+            try {
+                val samples = AudioDecoder.decodeToPcm16(context, source, pcm)
+                val chunks = splitAtSilences(pcm, samples)
+                Log.i(TAG, "Transcribing ${samples / SAMPLE_RATE} s of audio in ${chunks.size} chunks")
+                onProgress(0, chunks.size)
+                val engine = engines.get()
+                val text = StringBuilder()
+                RandomAccessFile(pcm, "r").use { file ->
+                    chunks.forEachIndexed { i, range ->
+                        val shorts = read(file, range.first, (range.last - range.first).toInt())
+                        if (!isSilent(shorts)) {
+                            val piece = transcribeChunk(engine, wavBytes(shorts))
+                            if (piece.isNotEmpty()) text.append(if (text.isEmpty()) "" else " ").append(piece)
+                        }
+                        onProgress(i + 1, chunks.size)
+                    }
+                }
+                text.toString()
+            } finally {
+                pcm.delete()
+            }
+        }
+
+    private suspend fun transcribeChunk(engine: com.google.ai.edge.litertlm.Engine, wav: ByteArray): String {
+        val out = StringBuilder()
+        engine.createConversation().use { conversation ->
+            try {
+                conversation.sendMessageAsync(Contents.of(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT)))
+                    .collect { message ->
+                        out.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
+                    }
+            } catch (e: CancellationException) {
+                runCatching { conversation.cancelProcess() }
+                throw e
+            }
+        }
+        // Gemma labels non-speech sound with tags like [music] or [noise], that's not a transcript
+        return out.toString().replace(NON_SPEECH_TAG, "").replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun read(file: RandomAccessFile, start: Long, count: Int): ShortArray {
+        val bytes = ByteArray(count * 2)
+        file.seek(start * 2)
+        file.readFully(bytes)
+        val shorts = ShortArray(count)
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+        return shorts
+    }
+
+    /** Silence makes Gemma invent text, so near-silent chunks are skipped. */
+    private fun isSilent(pcm: ShortArray): Boolean = rms(pcm, 0, pcm.size) < SILENCE_RMS
+
+    private fun rms(pcm: ShortArray, from: Int, to: Int): Double {
+        if (to <= from) return 0.0
+        var sum = 0.0
+        for (i in from until to) sum += (pcm[i] / 32768.0).let { it * it }
+        return sqrt(sum / (to - from))
+    }
+
+    /** Sample ranges [start, end) of at most [MAX_CHUNK_S] seconds, cut where the audio is quietest. */
+    private fun splitAtSilences(pcm: File, total: Long): List<LongRange> {
+        val max = MAX_CHUNK_S.toLong() * SAMPLE_RATE
+        val minCut = MIN_CHUNK_S.toLong() * SAMPLE_RATE
+        val frame = SAMPLE_RATE / 10 // 100 ms
+        val ranges = mutableListOf<LongRange>()
+        RandomAccessFile(pcm, "r").use { file ->
+            var start = 0L
+            while (start < total) {
+                if (total - start <= max) {
+                    ranges += start until total
+                    break
+                }
+                val from = start + minCut
+                val window = read(file, from, (start + max - from).toInt())
+                var best = 0
+                var bestRms = Double.MAX_VALUE
+                var f = 0
+                while (f + frame <= window.size) {
+                    val r = rms(window, f, f + frame)
+                    if (r < bestRms) { bestRms = r; best = f }
+                    f += frame
+                }
+                val cut = from + best + frame / 2
+                ranges += start until cut
+                start = cut
+            }
+        }
+        return ranges.filter { it.last - it.first >= SAMPLE_RATE / 3 } // drop sub-0.3 s leftovers
+    }
+
+    private companion object {
+        const val MAX_CHUNK_S = 28 // the model takes 30 s, keep a margin
+        const val MIN_CHUNK_S = 18
+        const val SILENCE_RMS = 0.003
+        val NON_SPEECH_TAG = Regex("""\[[^\]]*]""")
+    }
+}

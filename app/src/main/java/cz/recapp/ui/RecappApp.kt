@@ -10,6 +10,8 @@ import cz.recapp.ui.record.RecordScreen
 import cz.recapp.ui.notes.NotesScreen
 import cz.recapp.ui.notes.NoteDetailScreen
 import cz.recapp.ui.settings.SettingsScreen
+import cz.recapp.ui.debug.DEBUG_ROUTE
+import cz.recapp.ui.debug.debugDestinations
 
 @Composable
 fun RecappApp() {
@@ -78,8 +80,12 @@ fun RecappApp() {
             SettingsScreen(
                 onBack = {
                     navController.popBackStack()
-                }
+                },
+                onDebugClick = { navController.navigate(DEBUG_ROUTE) }
             )
         }
+
+        // Only does something in debug builds
+        debugDestinations(onBack = { navController.popBackStack() })
     }
 }

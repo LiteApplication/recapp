@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -209,6 +210,16 @@ fun TranscribeNowButton(onClick: () -> Unit) {
         colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
         Icon(RecappIcons.Bolt, contentDescription = "Transcribe now", modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Replaces the bolt while the note is being transcribed: a round progress, spinning until the first chunk is done. */
+@Composable
+fun TranscribingIndicator(progress: Float?) {
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        // The first chunk takes a moment, so never show an empty ring
+        if (progress == null || progress == 0f) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+        else CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
     }
 }
 

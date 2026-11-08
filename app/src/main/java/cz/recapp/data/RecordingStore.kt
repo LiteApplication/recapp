@@ -8,6 +8,7 @@ import cz.recapp.ui.notes.Note
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 
 /**
@@ -18,7 +19,28 @@ import java.io.File
 class RecordingStore(context: Context) {
     private val dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
 
+    private val transcriptDir = File(context.filesDir, "transcripts").apply { mkdirs() }
+
     private val _count = MutableStateFlow(0)
+    private val _notes = MutableStateFlow<List<Note>>(emptyList())
+    private val _transcripts = MutableStateFlow(loadTranscripts())
+    private val durations = HashMap<String, Int>() // file name + size -> seconds, reading it is slow
+
+    /** Saved recordings, newest first. Their transcripts are in [transcripts] (null in the notes themselves). */
+    val notes: StateFlow<List<Note>> = _notes.asStateFlow()
+
+    /** Transcript text by note id, for recordings and for the demo notes. */
+    val transcripts: StateFlow<Map<Long, String>> = _transcripts.asStateFlow()
+
+    fun saveTranscript(id: Long, text: String) {
+        File(transcriptDir, "$id.txt").writeText(text)
+        _transcripts.update { it + (id to text) }
+    }
+
+    private fun loadTranscripts(): Map<Long, String> =
+        transcriptDir.listFiles { f -> f.name.endsWith(".txt") }.orEmpty()
+            .mapNotNull { f -> f.name.removeSuffix(".txt").toLongOrNull()?.let { it to f.readText() } }
+            .toMap()
 
     /** Number of saved recordings (not including one in progress). */
     val count: StateFlow<Int> = _count.asStateFlow()
@@ -78,7 +100,9 @@ class RecordingStore(context: Context) {
             }
             .sortedByDescending { it.createdAt }
 
-    private fun durationSeconds(file: File): Int {
+    private fun durationSeconds(file: File): Int = durations.getOrPut("${file.name}:${file.length()}") { readDuration(file) }
+
+    private fun readDuration(file: File): Int {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(file.absolutePath)
@@ -93,6 +117,7 @@ class RecordingStore(context: Context) {
 
     private fun refreshCount() {
         _count.value = dir.listFiles { f -> f.name.endsWith(FINAL_SUFFIX) }?.size ?: 0
+        _notes.value = loadNotes()
     }
 
     private companion object {

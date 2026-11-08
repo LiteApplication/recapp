@@ -23,9 +23,10 @@ import cz.recapp.ui.components.RadioOptionGroup
 import cz.recapp.ui.components.RecappBackTopBar
 import cz.recapp.ui.components.SectionLabel
 import cz.recapp.ui.components.SwitchRow
+import cz.recapp.ui.debug.DebugToolsButton
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
+fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("recapp", 0)
     val downloader = (context.applicationContext as RecappApp).downloader
@@ -181,6 +182,8 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
             Spacer(Modifier.height(24.dp))
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
         }
+        DebugToolsButton(onClick = onDebugClick) // debug builds only
+        Spacer(Modifier.height(24.dp))
     }
         }
 }

@@ -23,13 +23,13 @@ fun NoteDetailScreen(
     noteId: Long,
     onBack: () -> Unit
 ) {
-    val note = demoNotes.firstOrNull { it.id == noteId }
+    val note = rememberAllNotes().firstOrNull { it.id == noteId }
         ?: return
 
     val waiting = note.transcript == null
     val dateLabel = formatNoteDate(note.createdAt)
 
-    val player = rememberAudioPlayer(audioPath = "") // empty path = the temporary test file
+    val player = rememberAudioPlayer(audioPath = note.audioPath) // empty path = the temporary test file of the demo notes
     val currentSecond = player.positionSeconds.toInt()
 
     Column(
