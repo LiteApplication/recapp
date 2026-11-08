@@ -25,6 +25,8 @@ fun RadioOptionGroup(
     modifier: Modifier = Modifier,
     supporting: List<String> = emptyList(), // optional second line per option
     enabled: Boolean = true,
+    titleSuffix: @Composable (Int) -> Unit = {}, // shown right after the option label, e.g. a checkmark
+    trailing: @Composable (Int) -> Unit = {}, // shown at the far right of the row, e.g. a button
 ) {
     Column(modifier.selectableGroup()) {
         options.forEachIndexed { index, label ->
@@ -37,12 +39,15 @@ fun RadioOptionGroup(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = index == selectedIndex, onClick = null, enabled = enabled)
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = 0.38f) },
-                    )
+                Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = 0.38f) },
+                        )
+                        titleSuffix(index)
+                    }
                     supporting.getOrNull(index)?.let {
                         Text(
                             text = it,
@@ -51,6 +56,7 @@ fun RadioOptionGroup(
                         )
                     }
                 }
+                trailing(index)
             }
         }
     }

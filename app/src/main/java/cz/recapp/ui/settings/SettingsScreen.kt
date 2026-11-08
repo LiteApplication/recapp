@@ -15,6 +15,10 @@ import android.text.format.Formatter
 import cz.recapp.RecappApp
 import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Delete
+import cz.recapp.ui.components.ConfirmDialog
 import cz.recapp.ui.components.RadioOptionGroup
 import cz.recapp.ui.components.RecappBackTopBar
 import cz.recapp.ui.components.SectionLabel
@@ -27,10 +31,22 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
     val downloader = (context.applicationContext as RecappApp).downloader
     val models = LocalModel.entries
     var model by rememberSaveable { mutableStateOf(LocalModel.fromId(prefs.getString("model_id", null))) }
-    val state = downloader.states.collectAsState().value.getValue(model)
+    val states = downloader.states.collectAsState().value
+    val state = states.getValue(model)
+    var toDelete by remember { mutableStateOf<LocalModel?>(null) }
     var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
+
+    toDelete?.let { m ->
+        ConfirmDialog(
+            title = "Delete ${m.title}?",
+            text = "The model will be removed from this device. You will need to download it again (${Formatter.formatShortFileSize(context, m.sizeBytes)}) to transcribe.",
+            confirmLabel = "Delete",
+            onConfirm = { downloader.delete(m); toDelete = null },
+            onDismiss = { toDelete = null },
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -74,8 +90,27 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
                 model = models[it]
                 prefs.edit().putString("model_id", model.id).apply()
             },
+            titleSuffix = {
+                if (states.getValue(models[it]) == ModelState.Ready) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Downloaded",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                    )
+                }
+            },
+            trailing = {
+                if (states.getValue(models[it]) == ModelState.Ready) {
+                    IconButton(onClick = { toDelete = models[it] }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete ${models[it].title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
         )
 
+        // Everything about downloading only matters while the selected model is not on the device yet
+        if (state != ModelState.Ready) {
         Spacer(Modifier.height(24.dp))
 
         LinearProgressIndicator(
@@ -95,7 +130,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
             when (val st = state) {
                 is ModelState.Downloading ->
                     "Downloading ${Formatter.formatShortFileSize(context, st.bytes)} of ${Formatter.formatShortFileSize(context, st.total)}"
-                ModelState.Ready -> "${model.title} is downloaded and works offline"
+                ModelState.Ready -> ""
                 is ModelState.Missing ->
                     if (st.partialBytes > 0) "Download paused at ${Formatter.formatShortFileSize(context, st.partialBytes)}" else "Model not downloaded"
                 is ModelState.Failed -> st.reason
@@ -109,9 +144,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
             is ModelState.Downloading -> OutlinedButton(onClick = { downloader.cancel(model) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Pause download")
             }
-            ModelState.Ready -> OutlinedButton(onClick = { downloader.delete(model) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Delete model")
-            }
+            ModelState.Ready -> Unit
             else -> Button(onClick = { downloader.start(model, wifiOnly) }, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     if ((state as? ModelState.Missing)?.partialBytes?.let { it > 0 } == true ||
@@ -131,6 +164,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
         )
 
         HorizontalDivider()
+        }
 
         Spacer(Modifier.height(24.dp))
         SectionLabel("TRANSCRIBE", startPadding = 0.dp)
@@ -143,8 +177,10 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes") {
                 prefs.edit().putInt("transcribe_schedule", it).apply()
             },
         )
-        Spacer(Modifier.height(24.dp))
-        Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
+        if (state != ModelState.Ready) {
+            Spacer(Modifier.height(24.dp))
+            Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
+        }
     }
         }
 }
