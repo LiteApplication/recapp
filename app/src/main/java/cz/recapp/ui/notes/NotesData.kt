@@ -9,7 +9,7 @@ import cz.recapp.RecappApp
 import cz.recapp.data.TranscriptionManager
 import cz.recapp.data.TranscriptionState
 
-/** The saved recordings plus the demo notes, with the transcripts and abstracts made on this device filled in. */
+/** The saved recordings with the transcripts and abstracts made on this device filled in. */
 @Composable
 fun rememberAllNotes(): List<Note> {
     val store = (LocalContext.current.applicationContext as RecappApp).store
@@ -17,7 +17,7 @@ fun rememberAllNotes(): List<Note> {
     val transcripts by store.transcripts.collectAsState()
     val analyses by store.analyses.collectAsState()
     return remember(recordings, transcripts, analyses) {
-        (recordings + demoNotes).map { note ->
+        recordings.map { note ->
             val analysis = analyses[note.id]
             note.copy(
                 transcript = transcripts[note.id] ?: note.transcript,

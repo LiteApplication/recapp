@@ -11,13 +11,11 @@ data class Note(
     val audioPath: String, //where the audio is stored
     val transcript: String?, //transcript, can be null before app processed recording
     val summary: String?, //abstract, a few paragraphs for longer recordings (shown in the opened note)
-    //TODO: Not implemented yet - key points and unread are not generated / stored yet, only the mock notes have them
-    val keyPoints: List<String> = emptyList(), //short bullet points of the note
+    //TODO: Not implemented yet - unread is not stored yet
     val unread: Boolean = false, //not opened yet
     val brief: String? = null, //one sentence, the only text shown in the notes list
     val reminders: List<Reminder> = emptyList(), //things to remember with their date and time
 )
 
-/** The things to remember as lines: the extracted ones, or the key points of the demo notes. */
-fun Note.reminderLines(): List<String> =
-    if (reminders.isNotEmpty()) reminders.map { it.label() } else keyPoints
+/** The things to remember as lines. */
+fun Note.reminderLines(): List<String> = reminders.map { it.label() }
