@@ -86,6 +86,9 @@ fun RecappApp() {
         }
 
         // Only does something in debug builds
-        debugDestinations(onBack = { navController.popBackStack() })
+        debugDestinations(
+            onBack = { navController.popBackStack() },
+            onReplayIntro = { navController.navigate("onboarding") }
+        )
     }
 }

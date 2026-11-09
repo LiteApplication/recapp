@@ -26,7 +26,7 @@ import cz.recapp.ui.components.SectionLabel
 
 /** Debug-only playground: record up to 30 s, transcribe it, or prompt the local model directly. */
 @Composable
-fun DebugScreen(onBack: () -> Unit, viewModel: DebugViewModel = viewModel()) {
+fun DebugScreen(onBack: () -> Unit, onReplayIntro: () -> Unit, viewModel: DebugViewModel = viewModel()) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     var prompt by rememberSaveable { mutableStateOf("Say hello in one short sentence.") }
@@ -151,6 +151,9 @@ fun DebugScreen(onBack: () -> Unit, viewModel: DebugViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Undo transcriptions and abstracts") }
             if (state.transcribing) Text("Wait for the running transcription to finish.", style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(24.dp))
+            SectionLabel("INTRO", startPadding = 0.dp)
+            OutlinedButton(onClick = onReplayIntro, modifier = Modifier.fillMaxWidth()) { Text("Replay intro") }
             Spacer(Modifier.height(32.dp))
         }
     }

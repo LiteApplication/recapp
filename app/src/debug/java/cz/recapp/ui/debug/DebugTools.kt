@@ -14,8 +14,8 @@ import androidx.navigation.compose.composable
 /** Debug-only entry points, the release source set has empty versions of these. */
 const val DEBUG_ROUTE = "debug"
 
-fun NavGraphBuilder.debugDestinations(onBack: () -> Unit) {
-    composable(DEBUG_ROUTE) { DebugScreen(onBack = onBack) }
+fun NavGraphBuilder.debugDestinations(onBack: () -> Unit, onReplayIntro: () -> Unit) {
+    composable(DEBUG_ROUTE) { DebugScreen(onBack = onBack, onReplayIntro = onReplayIntro) }
 }
 
 @Composable
