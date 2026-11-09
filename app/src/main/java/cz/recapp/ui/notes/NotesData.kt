@@ -9,15 +9,23 @@ import cz.recapp.RecappApp
 import cz.recapp.data.TranscriptionManager
 import cz.recapp.data.TranscriptionState
 
-/** The saved recordings plus the demo notes, with the transcripts that were made on this device filled in. */
+/** The saved recordings plus the demo notes, with the transcripts and abstracts made on this device filled in. */
 @Composable
 fun rememberAllNotes(): List<Note> {
     val store = (LocalContext.current.applicationContext as RecappApp).store
     val recordings by store.notes.collectAsState()
     val transcripts by store.transcripts.collectAsState()
-    return remember(recordings, transcripts) {
+    val analyses by store.analyses.collectAsState()
+    return remember(recordings, transcripts, analyses) {
         (recordings + demoNotes).map { note ->
-            transcripts[note.id]?.let { note.copy(transcript = it) } ?: note
+            val analysis = analyses[note.id]
+            note.copy(
+                transcript = transcripts[note.id] ?: note.transcript,
+                // short notes have no paragraphs, the opened note then shows the sentence
+                summary = analysis?.let { it.abstract ?: it.brief } ?: note.summary,
+                brief = analysis?.brief ?: note.brief,
+                reminders = analysis?.reminders ?: note.reminders,
+            )
         }
     }
 }

@@ -85,13 +85,35 @@ private fun NotePreview(text: String) {
     )
 }
 
+/** Short lines with a dot, used for the things to remember. */
+@Composable
+fun BulletList(lines: List<String>) {
+    if (lines.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
+    }
+}
+
 /** Card for a note without the extras: title, meta line and a short preview. */
 @Composable
-fun NoteSummaryCard(title: String, meta: String, preview: String?, unread: Boolean, onClick: () -> Unit) {
+fun NoteSummaryCard(
+    title: String,
+    meta: String,
+    preview: String?,
+    unread: Boolean,
+    onClick: () -> Unit,
+    keyPoints: List<String> = emptyList(),
+) {
     NoteSurface(onClick = onClick) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
+            BulletList(keyPoints)
         }
     }
 }
@@ -114,16 +136,7 @@ fun NoteCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
-            if (keyPoints.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    keyPoints.forEach { point ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                            Text(point, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
-            }
+            BulletList(keyPoints)
             NoteWaveform(Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 PlayButton(isPlaying = false, onClick = onPlay)

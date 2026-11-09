@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import cz.recapp.R
+import cz.recapp.ui.components.BulletList
 import cz.recapp.ui.components.PlayButton
 import cz.recapp.ui.components.RecappBackTopBar
 
@@ -85,6 +86,13 @@ fun NoteDetailScreen(
                     text = note.summary ?: "Summary not available yet.",
                     style = MaterialTheme.typography.bodyLarge
                 )
+
+                note.reminderLines().takeIf { it.isNotEmpty() }?.let { lines ->
+                    Spacer(Modifier.height(32.dp))
+                    Text("THINGS TO REMEMBER", style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.height(12.dp))
+                    BulletList(lines)
+                }
 
                 Spacer(Modifier.height(32.dp))
 

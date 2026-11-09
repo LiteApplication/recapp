@@ -151,6 +151,7 @@ private fun noteTitle(note: Note) = note.title ?: "Voice memo"
 
 private fun Note.matches(query: String): Boolean = transcript != null && (
         title?.contains(query, ignoreCase = true) == true ||
+                brief?.contains(query, ignoreCase = true) == true ||
                 summary?.contains(query, ignoreCase = true) == true ||
                 transcript.contains(query, ignoreCase = true))
 
@@ -218,8 +219,8 @@ fun NotesScreen(
                         NoteCard(
                             title = noteTitle(note),
                             meta = noteMeta(note),
-                            preview = note.summary ?: note.transcript,
-                            keyPoints = note.keyPoints,
+                            preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
+                            keyPoints = note.reminderLines().take(3),
                             unread = note.unread,
                             onClick = { onNoteClick(note.id) },
                             //TODO: Not implemented yet - playing from the card, use the player of the detail screen
@@ -236,7 +237,8 @@ fun NotesScreen(
                         NoteSummaryCard(
                             title = noteTitle(note),
                             meta = noteMeta(note),
-                            preview = note.summary ?: note.transcript,
+                            preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
+                            keyPoints = note.reminderLines().take(3),
                             unread = note.unread,
                             onClick = { onNoteClick(note.id) },
                         )
@@ -261,7 +263,7 @@ fun NotesScreen(
                                         if (transcription is TranscriptionState.Running) {
                                             TranscribingIndicator(progress = if (transcription.total == 0) null else transcription.done / transcription.total.toFloat())
                                         }
-                                        else TranscribeNowButton(onClick = { manager.transcribeNow(note.id, note.audioPath) })
+                                        else TranscribeNowButton(onClick = { manager.transcribeNow(note.id, note.audioPath, note.createdAt) })
                                     } else {
                                         //TODO: Not implemented yet - the row should expand in place, for now it opens the note
                                         ExpandChevron()
@@ -278,7 +280,7 @@ fun NotesScreen(
                     NoteSummaryCard(
                         title = noteTitle(note),
                         meta = noteMeta(note),
-                        preview = note.summary ?: note.transcript,
+                        preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
                         unread = note.unread,
                         onClick = { onNoteClick(note.id) },
                     )

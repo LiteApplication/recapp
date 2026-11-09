@@ -3,9 +3,7 @@ package cz.recapp.data
 import android.content.Context
 import android.util.Log
 import com.google.ai.edge.litertlm.Content
-import com.google.ai.edge.litertlm.Contents
 import cz.recapp.TAG
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -55,22 +53,10 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
             }
         }
 
-    private suspend fun transcribeChunk(engine: com.google.ai.edge.litertlm.Engine, wav: ByteArray): String {
-        val out = StringBuilder()
-        engine.createConversation().use { conversation ->
-            try {
-                conversation.sendMessageAsync(Contents.of(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT)))
-                    .collect { message ->
-                        out.append(message.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text })
-                    }
-            } catch (e: CancellationException) {
-                runCatching { conversation.cancelProcess() }
-                throw e
-            }
-        }
+    private suspend fun transcribeChunk(engine: com.google.ai.edge.litertlm.Engine, wav: ByteArray): String =
         // Gemma labels non-speech sound with tags like [music] or [noise], that's not a transcript
-        return out.toString().replace(NON_SPEECH_TAG, "").replace(Regex("\\s+"), " ").trim()
-    }
+        engine.ask(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT))
+            .replace(NON_SPEECH_TAG, "").replace(Regex("\\s+"), " ").trim()
 
     private fun read(file: RandomAccessFile, start: Long, count: Int): ShortArray {
         val bytes = ByteArray(count * 2)

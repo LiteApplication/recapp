@@ -32,6 +32,7 @@ class TranscriptionManager(
     private val engines: ModelEngine,
 ) {
     private val transcriber = Transcriber(context, engines)
+    private val summarizer = Summarizer(engines)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = Mutex()
 
@@ -39,7 +40,7 @@ class TranscriptionManager(
     val states: StateFlow<Map<Long, TranscriptionState>> = _states.asStateFlow()
 
     /** An empty [audioPath] is the temporary test note of the demo notes. */
-    fun transcribeNow(noteId: Long, audioPath: String) {
+    fun transcribeNow(noteId: Long, audioPath: String, recordedAt: Long) {
         if (_states.value[noteId] is TranscriptionState.Running) return
         set(noteId, TranscriptionState.Running())
         scope.launch {
@@ -50,7 +51,24 @@ class TranscriptionManager(
                         return@withLock
                     }
                     val source = if (audioPath.isBlank()) AudioSource.Resource(R.raw.test_note) else AudioSource.Path(audioPath)
-                    val text = transcriber.transcribe(source) { done, total -> set(noteId, TranscriptionState.Running(done, total)) }
+                    // The passes of the summarizer count as steps after the chunks
+                    var chunks = 0
+                    val text = transcriber.transcribe(source) { done, total ->
+                        chunks = total
+                        set(noteId, TranscriptionState.Running(done, total + Summarizer.STEPS))
+                    }
+                    if (text.isNotBlank()) {
+                        try {
+                            val analysis = summarizer.analyse(text, recordedAt) { step ->
+                                set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
+                            }
+                            store.saveAnalysis(noteId, analysis)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
+                            Log.e(TAG, "Analysis of $noteId failed, keeping the transcript", e) // the transcript is still worth having
+                        }
+                    }
                     store.saveTranscript(noteId, text.ifBlank { "(No speech detected)" })
                     _states.update { it - noteId }
                 }

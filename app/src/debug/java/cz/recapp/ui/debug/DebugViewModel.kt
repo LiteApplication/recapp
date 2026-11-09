@@ -18,6 +18,7 @@ import cz.recapp.data.AudioSource
 import cz.recapp.data.BackendChoice
 import cz.recapp.data.ModelEngine
 import cz.recapp.data.SAMPLE_RATE
+import cz.recapp.data.TranscriptionState
 import cz.recapp.data.TRANSCRIBE_PROMPT
 import cz.recapp.data.wavBytes
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,8 @@ data class DebugState(
     /** What the loaded engine actually runs on, empty while no model is loaded. */
     val activeBackend: String = "",
     val modelStatus: String = "",
+    /** A note is being transcribed right now. */
+    val transcribing: Boolean = false,
     val recording: Boolean = false,
     val recordedSeconds: Float = 0f,
     val hasAudio: Boolean = false,
@@ -64,6 +67,11 @@ class DebugViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            (app as RecappApp).transcriptions.states.collect { states ->
+                _state.update { it.copy(transcribing = states.values.any { s -> s is TranscriptionState.Running }) }
+            }
+        }
+        viewModelScope.launch {
             engines.active.collect { active ->
                 _state.update { it.copy(activeBackend = active, modelStatus = describeModel()) }
             }
@@ -76,6 +84,11 @@ class DebugViewModel(app: Application) : AndroidViewModel(app) {
     private fun describeModel(): String {
         val model = engines.readyModel() ?: return "No model downloaded, get one in the settings first"
         return if (engines.isLoaded) "${model.title} loaded" else "${model.title} (not loaded)"
+    }
+
+    /** Removes all the transcripts and abstracts so the notes can be transcribed again. */
+    fun undoTranscriptions() {
+        viewModelScope.launch(Dispatchers.IO) { (getApplication<Application>() as RecappApp).store.clearTranscripts() }
     }
 
     fun setAudioInput(input: AudioInput) = _state.update { it.copy(audioInput = input) }

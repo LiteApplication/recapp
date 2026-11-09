@@ -21,6 +21,8 @@ class RecordingStore(context: Context) {
 
     private val transcriptDir = File(context.filesDir, "transcripts").apply { mkdirs() }
 
+    private val analysisDir = File(context.filesDir, "analysis").apply { mkdirs() }
+
     private val _count = MutableStateFlow(0)
     private val _notes = MutableStateFlow<List<Note>>(emptyList())
     private val _transcripts = MutableStateFlow(loadTranscripts())
@@ -37,8 +39,33 @@ class RecordingStore(context: Context) {
         _transcripts.update { it + (id to text) }
     }
 
-    private fun loadTranscripts(): Map<Long, String> =
-        transcriptDir.listFiles { f -> f.name.endsWith(".txt") }.orEmpty()
+    private val _analyses = MutableStateFlow(loadAnalyses())
+
+    /** The one-sentence summary, abstract and reminders by note id. */
+    val analyses: StateFlow<Map<Long, NoteAnalysis>> = _analyses.asStateFlow()
+
+    fun saveAnalysis(id: Long, analysis: NoteAnalysis) {
+        File(analysisDir, "$id.json").writeText(analysis.toJson())
+        _analyses.update { it + (id to analysis) }
+    }
+
+    private fun loadAnalyses(): Map<Long, NoteAnalysis> =
+        analysisDir.listFiles { f -> f.name.endsWith(".json") }.orEmpty().mapNotNull { f ->
+            val id = f.name.removeSuffix(".json").toLongOrNull() ?: return@mapNotNull null
+            runCatching { id to NoteAnalysis.fromJson(f.readText()) }.getOrNull()
+        }.toMap()
+
+    /** Deletes every transcript and everything made from it, the notes go back to waiting for transcription. */
+    fun clearTranscripts() {
+        listOf(transcriptDir, analysisDir).forEach { dir -> dir.listFiles().orEmpty().forEach { it.delete() } }
+        _transcripts.value = emptyMap()
+        _analyses.value = emptyMap()
+    }
+
+    private fun loadTranscripts(): Map<Long, String> = loadTexts(transcriptDir)
+
+    private fun loadTexts(dir: File): Map<Long, String> =
+        dir.listFiles { f -> f.name.endsWith(".txt") }.orEmpty()
             .mapNotNull { f -> f.name.removeSuffix(".txt").toLongOrNull()?.let { it to f.readText() } }
             .toMap()
 

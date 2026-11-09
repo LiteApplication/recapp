@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.recapp.data.BackendChoice
+import cz.recapp.ui.components.ConfirmDialog
 import cz.recapp.ui.components.RecappBackTopBar
 import cz.recapp.ui.components.SectionLabel
 
@@ -30,6 +31,17 @@ fun DebugScreen(onBack: () -> Unit, viewModel: DebugViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var prompt by rememberSaveable { mutableStateOf("Say hello in one short sentence.") }
     var withAudio by rememberSaveable { mutableStateOf(false) }
+
+    var confirmUndo by remember { mutableStateOf(false) }
+    if (confirmUndo) {
+        ConfirmDialog(
+            title = "Undo all transcriptions?",
+            text = "Deletes the transcript and abstract of every note. The notes go back to waiting and can be transcribed again with the bolt.",
+            confirmLabel = "Undo",
+            onConfirm = { viewModel.undoTranscriptions(); confirmUndo = false },
+            onDismiss = { confirmUndo = false },
+        )
+    }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) viewModel.startRecording()
@@ -131,6 +143,14 @@ fun DebugScreen(onBack: () -> Unit, viewModel: DebugViewModel = viewModel()) {
             if (state.stats.isNotEmpty()) Text(state.stats, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             SelectionContainer { Text(state.output, style = MaterialTheme.typography.bodyLarge) }
+            Spacer(Modifier.height(24.dp))
+            SectionLabel("NOTES", startPadding = 0.dp)
+            OutlinedButton(
+                onClick = { confirmUndo = true },
+                enabled = !state.transcribing,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Undo transcriptions and abstracts") }
+            if (state.transcribing) Text("Wait for the running transcription to finish.", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(32.dp))
         }
     }
