@@ -1,0 +1,82 @@
+package cz.recapp.data
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import cz.recapp.MainActivity
+import cz.recapp.R
+import cz.recapp.RecappApp
+import cz.recapp.TAG
+import kotlinx.coroutines.CancellationException
+
+/**
+ * Wakes the app up in the background (see [TranscriptionScheduler] for when) and transcribes the waiting notes.
+ *
+ * Android may stop a job at any time, e.g. when the charger is unplugged or after its time limit, and
+ * WorkManager then runs it again once its constraints hold. That is safe because [TranscriptionManager] saves
+ * every chunk as it goes: a restart only has to load the model again.
+ */
+class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private val manager get() = (applicationContext as RecappApp).transcriptions
+    private val store get() = (applicationContext as RecappApp).store
+
+    override suspend fun doWork(): Result {
+        if (store.pendingNotes().isEmpty()) return Result.success()
+        Log.i(TAG, "Background transcription started, ${store.pendingNotes().size} note(s) waiting")
+        // Android 12+ only lets some jobs (the expedited ones) become a foreground service from the background
+        tryForeground("Transcribing notes")
+        try {
+            manager.transcribePending { n, total -> tryForeground(if (total > 1) "Transcribing note $n of $total" else "Transcribing a note") }
+        } catch (e: CancellationException) {
+            Log.i(TAG, "Background transcription stopped, it continues at the next chunk")
+            throw e
+        }
+        Log.i(TAG, "Background transcription finished")
+        return Result.success()
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = info("Transcribing notes")
+
+    private suspend fun tryForeground(text: String) {
+        try {
+            setForeground(info(text))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.i(TAG, "Not allowed to run as a foreground service here: ${e.message}")
+        }
+    }
+
+    private fun info(text: String): ForegroundInfo {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Transcription", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(
+            applicationContext, 0, Intent(applicationContext, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification: Notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(text)
+            .setContentText("On this device, nothing leaves the phone")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setProgress(0, 0, true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+        return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    }
+
+    private companion object {
+        const val CHANNEL_ID = "transcription"
+        const val NOTIFICATION_ID = 2
+    }
+}

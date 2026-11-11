@@ -173,9 +173,9 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             options = listOf("At night while charging", "While charging", "As soon as the recording ends"),
             selectedIndex = schedule,
             onSelect = {
-                //TODO: Not implemented yet - only the choice is saved, nothing transcribes yet
                 schedule = it
                 prefs.edit().putInt("transcribe_schedule", it).apply()
+                (context.applicationContext as RecappApp).scheduler.schedule(replace = true)
             },
         )
         if (state != ModelState.Ready) {

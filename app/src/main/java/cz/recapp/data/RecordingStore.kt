@@ -23,6 +23,23 @@ class RecordingStore(context: Context) {
 
     private val analysisDir = File(context.filesDir, "analysis").apply { mkdirs() }
 
+    private val partialDir = File(context.filesDir, "partial").apply { mkdirs() }
+
+    /** The text of one audio chunk of a note that is still being transcribed, null if it wasn't done yet. */
+    fun loadChunk(id: Long, index: Int): String? = File(partialDir, "$id/$index.txt").takeIf { it.exists() }?.readText()
+
+    /** Saved right after each chunk so an interrupted transcription continues instead of starting over. */
+    fun saveChunk(id: Long, index: Int, text: String) {
+        File(partialDir, "$id").apply { mkdirs() }.let { File(it, "$index.txt").writeText(text) }
+    }
+
+    fun clearChunks(id: Long) {
+        File(partialDir, "$id").deleteRecursively()
+    }
+
+    /** Recordings with no transcript yet, oldest first. */
+    fun pendingNotes(): List<Note> = notes.value.filter { it.id !in transcripts.value }.sortedBy { it.createdAt }
+
     private val _count = MutableStateFlow(0)
     private val _notes = MutableStateFlow<List<Note>>(emptyList())
     private val _transcripts = MutableStateFlow(loadTranscripts())
@@ -57,7 +74,7 @@ class RecordingStore(context: Context) {
 
     /** Deletes every transcript and everything made from it, the notes go back to waiting for transcription. */
     fun clearTranscripts() {
-        listOf(transcriptDir, analysisDir).forEach { dir -> dir.listFiles().orEmpty().forEach { it.delete() } }
+        listOf(transcriptDir, analysisDir, partialDir).forEach { dir -> dir.listFiles().orEmpty().forEach { it.deleteRecursively() } }
         _transcripts.value = emptyMap()
         _analyses.value = emptyMap()
     }

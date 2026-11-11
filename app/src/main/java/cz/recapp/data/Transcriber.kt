@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.ai.edge.litertlm.Content
 import cz.recapp.TAG
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
@@ -26,8 +27,17 @@ const val TRANSCRIBE_PROMPT = "Transcribe the following speech segment in its or
  */
 class Transcriber(private val context: Context, private val engines: ModelEngine) {
 
-    /** Calls [onProgress] with (chunks done, chunks total) as it goes. */
-    suspend fun transcribe(source: AudioSource, onProgress: (Int, Int) -> Unit = { _, _ -> }): String =
+    /**
+     * Calls [onProgress] with (chunks done, chunks total) as it goes. [cached] gives the text of a chunk that
+     * an earlier, interrupted run already did (the model isn't even loaded if all of them are), and [onChunk]
+     * is told the text of every new chunk so it can be saved.
+     */
+    suspend fun transcribe(
+        source: AudioSource,
+        cached: (Int) -> String? = { null },
+        onChunk: (Int, String) -> Unit = { _, _ -> },
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): String =
         withContext(Dispatchers.Default) {
             val pcm = File.createTempFile("transcribe", ".pcm", context.cacheDir)
             try {
@@ -35,15 +45,21 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
                 val chunks = splitAtSilences(pcm, samples)
                 Log.i(TAG, "Transcribing ${samples / SAMPLE_RATE} s of audio in ${chunks.size} chunks")
                 onProgress(0, chunks.size)
-                val engine = engines.get()
+                var engine: com.google.ai.edge.litertlm.Engine? = null
                 val text = StringBuilder()
                 RandomAccessFile(pcm, "r").use { file ->
                     chunks.forEachIndexed { i, range ->
-                        val shorts = read(file, range.first, (range.last - range.first).toInt())
-                        if (!isSilent(shorts)) {
-                            val piece = transcribeChunk(engine, wavBytes(shorts))
-                            if (piece.isNotEmpty()) text.append(if (text.isEmpty()) "" else " ").append(piece)
+                        ensureActive() // stop between chunks when the work is cancelled
+                        val piece = cached(i) ?: run {
+                            val shorts = read(file, range.first, (range.last - range.first).toInt())
+                            val done = if (isSilent(shorts)) "" else {
+                                val e = engine ?: engines.get().also { engine = it }
+                                transcribeChunk(e, wavBytes(shorts))
+                            }
+                            onChunk(i, done)
+                            done
                         }
+                        if (piece.isNotEmpty()) text.append(if (text.isEmpty()) "" else " ").append(piece)
                         onProgress(i + 1, chunks.size)
                     }
                 }

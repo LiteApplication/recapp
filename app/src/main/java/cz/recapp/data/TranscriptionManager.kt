@@ -24,7 +24,11 @@ sealed interface TranscriptionState {
 
 /**
  * Transcribes notes one at a time (there's a single model in memory) and saves the text in the [RecordingStore].
- * //TODO: Not implemented yet - runs in the app process only, so Android may stop it when the app is in the background (needs a foreground service or WorkManager)
+ * Both the bolt in the notes list and the background work ([TranscriptionWorker]) come through here.
+ *
+ * Every chunk of audio is saved as soon as it's done, so a run that gets stopped (the charger was unplugged,
+ * Android ended the job) resumes at the next chunk. That makes the model loading the only cost of a restart,
+ * and it takes about 2 s on the GPU.
  */
 class TranscriptionManager(
     context: Context,
@@ -45,42 +49,84 @@ class TranscriptionManager(
         set(noteId, TranscriptionState.Running())
         scope.launch {
             try {
-                gate.withLock {
-                    if (engines.readyModel() == null) {
-                        set(noteId, TranscriptionState.Failed("Download a model in Settings first"))
-                        return@withLock
-                    }
-                    val source = if (audioPath.isBlank()) AudioSource.Resource(R.raw.test_note) else AudioSource.Path(audioPath)
-                    // The passes of the summarizer count as steps after the chunks
-                    var chunks = 0
-                    val text = transcriber.transcribe(source) { done, total ->
-                        chunks = total
-                        set(noteId, TranscriptionState.Running(done, total + Summarizer.STEPS))
-                    }
-                    if (text.isNotBlank()) {
-                        try {
-                            val analysis = summarizer.analyse(text, recordedAt) { step ->
-                                set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
-                            }
-                            store.saveAnalysis(noteId, analysis)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "Analysis of $noteId failed, keeping the transcript", e) // the transcript is still worth having
-                        }
-                    }
-                    store.saveTranscript(noteId, text.ifBlank { "(No speech detected)" })
-                    _states.update { it - noteId }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Log.e(TAG, "Transcription of $noteId failed", e)
-                set(noteId, TranscriptionState.Failed("Transcription failed, try again"))
+                gate.withLock { process(noteId, audioPath, recordedAt) }
+            } finally {
+                releaseModelWhenIdle()
             }
-            // Free the ~2.6 GB model once nothing else is waiting for it
-            if (_states.value.none { it.value is TranscriptionState.Running }) engines.close()
         }
+    }
+
+    /**
+     * Transcribes every note that is still waiting, oldest first, with the model loaded once for all of them.
+     * [onNote] gets (number of this note, total) before each note. Returns when nothing is left or the caller is cancelled.
+     */
+    suspend fun transcribePending(onNote: suspend (Int, Int) -> Unit = { _, _ -> }) {
+        if (engines.readyModel() == null) return
+        try {
+            val attempted = mutableSetOf<Long>()
+            while (true) {
+                // Looked up again every round so recordings made meanwhile are taken along
+                val next = store.pendingNotes().firstOrNull { it.id !in attempted } ?: break
+                attempted += next.id
+                onNote(attempted.size, attempted.size + store.pendingNotes().count { it.id !in attempted })
+                gate.withLock {
+                    set(next.id, TranscriptionState.Running())
+                    process(next.id, next.audioPath, next.createdAt)
+                }
+            }
+        } finally {
+            releaseModelWhenIdle()
+        }
+    }
+
+    private suspend fun process(noteId: Long, audioPath: String, recordedAt: Long) {
+        if (noteId in store.transcripts.value) { // done by the other path while this one waited
+            _states.update { it - noteId }
+            return
+        }
+        try {
+            if (engines.readyModel() == null) {
+                set(noteId, TranscriptionState.Failed("Download a model in Settings first"))
+                return
+            }
+            val source = if (audioPath.isBlank()) AudioSource.Resource(R.raw.test_note) else AudioSource.Path(audioPath)
+            // The passes of the summarizer count as steps after the chunks
+            var chunks = 0
+            val text = transcriber.transcribe(
+                source,
+                cached = { store.loadChunk(noteId, it) },
+                onChunk = { i, piece -> store.saveChunk(noteId, i, piece) },
+            ) { done, total ->
+                chunks = total
+                set(noteId, TranscriptionState.Running(done, total + Summarizer.STEPS))
+            }
+            if (text.isNotBlank()) {
+                try {
+                    val analysis = summarizer.analyse(text, recordedAt) { step ->
+                        set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
+                    }
+                    store.saveAnalysis(noteId, analysis)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Analysis of $noteId failed, keeping the transcript", e) // the transcript is still worth having
+                }
+            }
+            store.saveTranscript(noteId, text.ifBlank { "(No speech detected)" })
+            store.clearChunks(noteId)
+            _states.update { it - noteId }
+        } catch (e: CancellationException) {
+            _states.update { it - noteId } // the saved chunks are kept, the next run continues from them
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Transcription of $noteId failed", e)
+            set(noteId, TranscriptionState.Failed("Transcription failed, try again"))
+        }
+    }
+
+    /** Frees the ~2.6 GB model once nothing is running or waiting for it. */
+    private fun releaseModelWhenIdle() {
+        if (_states.value.none { it.value is TranscriptionState.Running }) engines.close()
     }
 
     private fun set(id: Long, state: TranscriptionState) = _states.update { it + (id to state) }
