@@ -68,8 +68,8 @@ private fun dayDiff(createdAt: Long): Int {
     return ((startOfDay(System.currentTimeMillis()) - startOfDay(createdAt)) / (24 * 60 * 60 * 1000L)).toInt()
 }
 
-/** "Today · 09:12 · 4:12", "Yesterday · 1:05", "Mon · 2:48", "3 Nov · 0:52" (+ " · Waiting for tonight"). */
-private fun noteMeta(note: Note, transcription: TranscriptionState? = null): String {
+/** "Today · 09:12 · 4:12", "Yesterday · 1:05", "Mon · 2:48", "3 Nov · 0:52" (+ " · Waiting for tonight", following the schedule). */
+private fun noteMeta(note: Note, transcription: TranscriptionState? = null, scheduleMode: Int = 0): String {
     val days = dayDiff(note.createdAt)
     val day = when {
         days <= 0 -> "Today"
@@ -80,17 +80,18 @@ private fun noteMeta(note: Note, transcription: TranscriptionState? = null): Str
     val parts = mutableListOf(day)
     if (days <= 0) parts += SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.createdAt))
     parts += formatDuration(note.durationSeconds)
+    if (note.noSpeech) parts += "No speech"
     if (note.transcript == null) when (transcription) {
         is TranscriptionState.Running -> null // the bolt turns into a progress circle instead
         is TranscriptionState.Failed -> transcription.reason
-        null -> "Waiting for tonight"
+        null -> waitingLabel(scheduleMode)
     }?.let { parts += it }
     return parts.joinToString(" · ")
 }
 
-private fun noteTitle(note: Note) = note.title ?: "Voice memo"
+private fun noteTitle(note: Note) = note.title ?: if (note.noSpeech) "No speech detected" else "Voice memo"
 
-private fun Note.matches(query: String): Boolean = transcript != null && (
+private fun Note.matches(query: String): Boolean = transcript != null && !noSpeech && (
         title?.contains(query, ignoreCase = true) == true ||
                 brief?.contains(query, ignoreCase = true) == true ||
                 summary?.contains(query, ignoreCase = true) == true ||
@@ -127,16 +128,18 @@ private fun NoteRows(
     toggle: (Long) -> Unit,
     transcribeNow: (Note) -> Unit,
 ) {
+    val scheduleMode = rememberScheduleMode()
     notes.forEachIndexed { index, note ->
         val isWaiting = note.transcript == null
         val transcription = transcriptions[note.id]
         NoteListRow(
             title = noteTitle(note),
-            meta = noteMeta(note, transcription),
+            meta = noteMeta(note, transcription, scheduleMode),
             height = if (isWaiting) 64.dp else 60.dp,
             onClick = { open(note.id) },
             onLongClick = { toggle(note.id) },
             selected = note.id in selected,
+            dimmed = note.noSpeech,
             showDivider = isWaiting || index > 0,
         ) {
             if (isWaiting) {
@@ -277,7 +280,7 @@ fun NotesScreen(
                         NoteSurface {
                             NoteListRow(
                                 title = "${waiting.size} waiting for transcription",
-                                meta = "Transcribed tonight, or tap the bolt",
+                                meta = waitingHint(rememberScheduleMode()),
                                 height = 64.dp,
                                 onClick = { waitingOpen = !waitingOpen },
                                 showDivider = false,
@@ -313,7 +316,7 @@ fun NotesScreen(
                 if (waiting.isNotEmpty()) {
                     item {
                         Text(
-                            "${waiting.size} notes are waiting for tonight and are not searched yet.",
+                            "${waiting.size} notes are waiting for transcription and are not searched yet.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp),

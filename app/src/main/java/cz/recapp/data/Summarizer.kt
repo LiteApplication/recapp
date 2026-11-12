@@ -15,16 +15,17 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Makes three things from a transcript with the local model, each in its own pass (so one failing keeps the others):
+ * Makes four things from a transcript with the local model, each in its own pass (so one failing keeps the others):
  * 1. one sentence for the notes list,
- * 2. a few paragraphs, only when the recording is long enough to need them,
- * 3. the things to remember, with their date and time, as JSON that is parsed and validated.
+ * 2. a short title,
+ * 3. a few paragraphs, only when the recording is long enough to need them,
+ * 4. the things to remember, with their date and time, as JSON that is parsed and validated.
  * A transcript that doesn't fit in one prompt is condensed part by part for the text passes, and the
  * reminders are extracted from each part separately so no date is lost in a summary.
  */
 class Summarizer(private val engines: ModelEngine) {
     companion object {
-        const val STEPS = 3
+        const val STEPS = 4
         private const val SHORT_CHARS = 160 // short enough to be its own one-sentence summary
         private const val ABSTRACT_MIN_CHARS = 1_500 // about a minute of speech
         private const val REMINDERS_MIN_CHARS = 20
@@ -37,6 +38,9 @@ class Summarizer(private val engines: ModelEngine) {
         private const val BRIEF_PROMPT = "Summarize the following voice note in exactly one sentence of at most 25 words. " + STYLE +
             "Example of the style: \"Dentist tomorrow at 3 pm, tax report due on the 30th and a call to Marc about his flight.\" " +
             "Only output the sentence, with no preamble and no formatting.\n\nTranscript:\n"
+        private const val TITLE_PROMPT = "Write a title for the following voice note: at most 6 words, no quotes, no trailing period, " +
+            "naming the subject (for example \"Dentist appointment and tax report\"). Write it in the same language as the transcript. " +
+            "Only output the title, with no preamble and no formatting.\n\nTranscript:\n"
         private const val ABSTRACT_PROMPT = "Summarize the following voice note in 2 to 4 short paragraphs separated by a blank line: " +
             "the main points, decisions and anything to remember. " + STYLE +
             "Only output the summary, with no title, no preamble and no formatting.\n\nTranscript:\n"
@@ -63,19 +67,24 @@ class Summarizer(private val engines: ModelEngine) {
             }
             onStep(1)
 
+            val title = pass("title") {
+                clean(engine.ask(Content.Text(TITLE_PROMPT + condensed()))).cleanTitle().ifBlank { null }
+            }
+            onStep(2)
+
             val abstract = pass("abstract") {
                 if (transcript.length < ABSTRACT_MIN_CHARS) null
                 else clean(engine.ask(Content.Text(ABSTRACT_PROMPT + condensed()))).ifBlank { null }
             }
-            onStep(2)
+            onStep(3)
 
             val reminders = pass("reminders") {
                 if (transcript.length < REMINDERS_MIN_CHARS) emptyList()
                 else extractReminders(engine, transcript, recordedAt)
             } ?: emptyList()
-            onStep(3)
+            onStep(4)
 
-            NoteAnalysis(brief, abstract, reminders)
+            NoteAnalysis(brief, abstract, reminders, title)
         }
 
     /** A failing pass is logged and gives null, the other passes still run. */
@@ -160,6 +169,10 @@ class Summarizer(private val engines: ModelEngine) {
         }
         return parts
     }
+
+    /** First line only, without quotes, a leading "Title:" or a final period. */
+    private fun String.cleanTitle() = lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        .removePrefix("Title:").trim().trim('"', '\'', '«', '»', '“', '”').trimEnd('.').trim().take(80)
 
     private fun clean(answer: String) = answer.trim()
         .removePrefix("Abstract:").removePrefix("**Abstract:**").trim()

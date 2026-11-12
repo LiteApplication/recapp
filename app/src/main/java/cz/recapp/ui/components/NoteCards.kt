@@ -203,6 +203,7 @@ fun NoteListRow(
     showDivider: Boolean,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    dimmed: Boolean = false, // a note with no speech in it
     trailing: @Composable () -> Unit,
 ) {
     if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -220,9 +221,13 @@ fun NoteListRow(
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurface,
             )
-            Text(meta, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                meta,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (dimmed) 0.6f else 1f),
+            )
         }
         trailing()
     }

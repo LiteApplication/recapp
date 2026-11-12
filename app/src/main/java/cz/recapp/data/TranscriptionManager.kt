@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Saved as the transcript of a recording where no speech was heard, the notes show it grayed out. */
+const val NO_SPEECH = "(No speech detected)"
+
 sealed interface TranscriptionState {
     /** [total] is 0 until the audio has been decoded and split. */
     data class Running(val done: Int = 0, val total: Int = 0) : TranscriptionState
@@ -112,7 +115,7 @@ class TranscriptionManager(
                     Log.e(TAG, "Analysis of $noteId failed, keeping the transcript", e) // the transcript is still worth having
                 }
             }
-            store.saveTranscript(noteId, text.ifBlank { "(No speech detected)" })
+            store.saveTranscript(noteId, text.ifBlank { NO_SPEECH })
             store.clearChunks(noteId)
             _states.update { it - noteId }
         } catch (e: CancellationException) {

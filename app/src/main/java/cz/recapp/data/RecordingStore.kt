@@ -23,6 +23,8 @@ class RecordingStore(context: Context) {
 
     private val analysisDir = File(context.filesDir, "analysis").apply { mkdirs() }
 
+    private val titleDir = File(context.filesDir, "titles").apply { mkdirs() }
+
     private val partialDir = File(context.filesDir, "partial").apply { mkdirs() }
 
     /** The text of one audio chunk of a note that is still being transcribed, null if it wasn't done yet. */
@@ -56,6 +58,23 @@ class RecordingStore(context: Context) {
         _transcripts.update { it + (id to text) }
     }
 
+    private val _titles = MutableStateFlow(loadTexts(titleDir))
+
+    /** Titles typed by the user by note id, they win over the one the model made. */
+    val titles: StateFlow<Map<Long, String>> = _titles.asStateFlow()
+
+    /** A blank [title] removes the user's title, the model's one shows again. */
+    fun saveTitle(id: Long, title: String) {
+        val text = title.trim()
+        if (text.isEmpty()) {
+            File(titleDir, "$id.txt").delete()
+            _titles.update { it - id }
+        } else {
+            File(titleDir, "$id.txt").writeText(text)
+            _titles.update { it + (id to text) }
+        }
+    }
+
     private val _analyses = MutableStateFlow(loadAnalyses())
 
     /** The one-sentence summary, abstract and reminders by note id. */
@@ -79,8 +98,10 @@ class RecordingStore(context: Context) {
             File(dir, "$id$FINAL_SUFFIX").delete()
             File(transcriptDir, "$id.txt").delete()
             File(analysisDir, "$id.json").delete()
+            File(titleDir, "$id.txt").delete()
             clearChunks(id)
         }
+        _titles.update { it - ids }
         _transcripts.update { it - ids }
         _analyses.update { it - ids }
         refreshCount()

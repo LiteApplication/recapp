@@ -1,5 +1,6 @@
 package cz.recapp.ui.notes
 
+import cz.recapp.data.NO_SPEECH
 import cz.recapp.data.Reminder
 
 //temporary note format, can be changed
@@ -16,6 +17,9 @@ data class Note(
     val brief: String? = null, //one sentence, the only text shown in the notes list
     val reminders: List<Reminder> = emptyList(), //things to remember with their date and time
 )
+
+/** Transcribed, but nothing was said: such a note is shown grayed out and has no summary. */
+val Note.noSpeech: Boolean get() = transcript == NO_SPEECH
 
 /** The things to remember as lines. */
 fun Note.reminderLines(): List<String> = reminders.map { it.label() }

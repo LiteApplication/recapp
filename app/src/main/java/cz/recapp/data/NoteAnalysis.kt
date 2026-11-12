@@ -21,10 +21,12 @@ data class NoteAnalysis(
     val brief: String?, // one sentence, for the notes list
     val abstract: String?, // a few paragraphs, only for longer recordings
     val reminders: List<Reminder>,
+    val title: String? = null, // a few words, the name of the note
 ) {
     fun toJson(): String = JSONObject().apply {
         put("brief", brief ?: JSONObject.NULL)
         put("abstract", abstract ?: JSONObject.NULL)
+        put("title", title ?: JSONObject.NULL)
         put("reminders", JSONArray(reminders.map {
             JSONObject().put("what", it.what).put("date", it.date ?: JSONObject.NULL).put("time", it.time ?: JSONObject.NULL)
         }))
@@ -37,6 +39,7 @@ data class NoteAnalysis(
             return NoteAnalysis(
                 brief = if (o.isNull("brief")) null else o.getString("brief"),
                 abstract = if (o.isNull("abstract")) null else o.getString("abstract"),
+                title = if (o.isNull("title")) null else o.optString("title").ifBlank { null },
                 reminders = (0 until reminders.length()).map {
                     val r = reminders.getJSONObject(it)
                     Reminder(r.getString("what"), if (r.isNull("date")) null else r.getString("date"), if (r.isNull("time")) null else r.getString("time"))

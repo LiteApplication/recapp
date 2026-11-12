@@ -3,7 +3,16 @@ package cz.recapp.ui.notes
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import cz.recapp.RecappApp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forward10
@@ -12,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import cz.recapp.R
@@ -28,6 +38,8 @@ fun NoteDetailScreen(
         ?: return
 
     val waiting = note.transcript == null
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val waitText = waitingLabel(rememberScheduleMode())
     val dateLabel = formatNoteDate(note.createdAt)
 
     val player = rememberAudioPlayer(audioPath = note.audioPath) // empty path = the temporary test file of the demo notes
@@ -46,19 +58,48 @@ fun NoteDetailScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            Text(
-                text = note.title ?: dateLabel,
-                style = MaterialTheme.typography.headlineSmall
-            )
+            var editing by rememberSaveable(noteId) { mutableStateOf(false) }
+            var draft by rememberSaveable(noteId) { mutableStateOf("") }
+            val store = (LocalContext.current.applicationContext as RecappApp).store
+            val focus = remember { FocusRequester() }
+            fun save() {
+                store.saveTitle(noteId, draft)
+                editing = false
+            }
+            BackHandler(enabled = editing) { editing = false }
+
+            if (editing) {
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    textStyle = MaterialTheme.typography.headlineSmall,
+                    placeholder = { Text(dateLabel, style = MaterialTheme.typography.headlineSmall) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
+                )
+            } else {
+                Text(
+                    text = note.title ?: dateLabel,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (note.noSpeech) dim else Color.Unspecified,
+                    modifier = Modifier.clickable {
+                        draft = note.title.orEmpty()
+                        editing = true
+                    }
+                )
+            }
 
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = "$dateLabel · ${formatNoteTime(note.durationSeconds)} · " +
-                        if (waiting) {
-                            "Waiting for tonight"
-                        } else {
-                            "Transcribed on this device"
+                text = "$dateLabel · ${formatNoteTime(note.durationSeconds)}" +
+                        when {
+                            waiting -> " · $waitText"
+                            note.noSpeech -> " · No speech detected"
+                            else -> ""
                         },
                 style = MaterialTheme.typography.bodySmall
             )
@@ -67,12 +108,18 @@ fun NoteDetailScreen(
 
             if (waiting) {
                 Text(
-                    "Waiting for tonight",
+                    waitText,
                     style = MaterialTheme.typography.titleMedium
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "This note has not been transcribed yet."
+                )
+            } else if (note.noSpeech) {
+                Text(
+                    "No speech was detected in this recording.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = dim,
                 )
             } else {
                 Text(
