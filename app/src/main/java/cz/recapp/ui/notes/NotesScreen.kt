@@ -6,7 +6,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import cz.recapp.RecappApp
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -90,6 +96,61 @@ private fun Note.matches(query: String): Boolean = transcript != null && (
                 summary?.contains(query, ignoreCase = true) == true ||
                 transcript.contains(query, ignoreCase = true))
 
+/** Calendar weeks between the week of [t] and this week, following the first day of the week of the locale. */
+private fun weeksAgo(t: Long): Int {
+    fun startOfWeek(time: Long) = Calendar.getInstance().apply {
+        timeInMillis = time
+        set(Calendar.HOUR_OF_DAY, 12) // noon, so a daylight saving change cannot shift the day
+        while (get(Calendar.DAY_OF_WEEK) != firstDayOfWeek) add(Calendar.DAY_OF_YEAR, -1)
+    }.timeInMillis
+    return Math.round((startOfWeek(System.currentTimeMillis()) - startOfWeek(t)) / (7 * 24 * 60 * 60 * 1000.0)).toInt()
+}
+
+/** Older notes are grouped by day inside this calendar week, then by calendar week, then by month. */
+private fun olderGroupLabel(createdAt: Long): String {
+    val weeks = weeksAgo(createdAt)
+    return when {
+        weeks <= 0 -> SimpleDateFormat("EEEE d MMM", Locale.getDefault()).format(Date(createdAt))
+        weeks == 1 -> "LAST WEEK"
+        weeks < 4 -> "$weeks WEEKS AGO"
+        else -> SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(Date(createdAt))
+    }.uppercase(Locale.getDefault())
+}
+
+/** Rows of a group; waiting notes get the transcribe button or their progress. */
+@Composable
+private fun NoteRows(
+    notes: List<Note>,
+    transcriptions: Map<Long, TranscriptionState>,
+    selected: Set<Long>,
+    open: (Long) -> Unit,
+    toggle: (Long) -> Unit,
+    transcribeNow: (Note) -> Unit,
+) {
+    notes.forEachIndexed { index, note ->
+        val isWaiting = note.transcript == null
+        val transcription = transcriptions[note.id]
+        NoteListRow(
+            title = noteTitle(note),
+            meta = noteMeta(note, transcription),
+            height = if (isWaiting) 64.dp else 60.dp,
+            onClick = { open(note.id) },
+            onLongClick = { toggle(note.id) },
+            selected = note.id in selected,
+            showDivider = isWaiting || index > 0,
+        ) {
+            if (isWaiting) {
+                if (transcription is TranscriptionState.Running) {
+                    TranscribingIndicator(progress = if (transcription.total == 0) null else transcription.done / transcription.total.toFloat())
+                } else TranscribeNowButton(onClick = { transcribeNow(note) })
+            } else {
+                //TODO: Not implemented yet - the row should expand in place, for now it opens the note
+                ExpandChevron()
+            }
+        }
+    }
+}
+
 @Composable
 fun NotesScreen(
     onRecordClick: () -> Unit = {},
@@ -101,6 +162,15 @@ fun NotesScreen(
     val searchFocus = remember { FocusRequester() }
     val clipboard = LocalClipboardManager.current
 
+    var selected by remember { mutableStateOf(emptySet<Long>()) }
+    var waitingOpen by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    val store = (LocalContext.current.applicationContext as RecappApp).store
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
+    fun open(id: Long) { if (selecting) toggle(id) else onNoteClick(id) }
+
     LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
 
     val notes = rememberAllNotes()
@@ -110,10 +180,21 @@ fun NotesScreen(
 
     MainScreen(
         topBar = {
-            RecappTopBar(title = stringResource(R.string.notes), large = true) {
-                // Not part of the design, but the settings need to stay reachable
-                IconButton(onClick = onSettingsClick) {
-                    Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+            if (selecting) {
+                RecappTopBar(title = "${selected.size} selected", large = true) {
+                    IconButton(onClick = { selected = emptySet() }) {
+                        Icon(RecappIcons.Close, contentDescription = "Cancel selection")
+                    }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete selected")
+                    }
+                }
+            } else {
+                RecappTopBar(title = stringResource(R.string.notes), large = true) {
+                    // Not part of the design, but the settings need to stay reachable
+                    IconButton(onClick = onSettingsClick) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                    }
                 }
             }
         },
@@ -149,63 +230,70 @@ fun NotesScreen(
             }
 
             if (query.isBlank()) {
-                transcribed.firstOrNull()?.let { note ->
-                    item(key = note.id) {
-                        NoteCard(
-                            title = noteTitle(note),
-                            meta = noteMeta(note),
-                            preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
-                            keyPoints = note.reminderLines().take(3),
-                            unread = note.unread,
-                            onClick = { onNoteClick(note.id) },
-                            //TODO: Not implemented yet - playing from the card, use the player of the detail screen
-                            onPlay = { onNoteClick(note.id) },
-                            onShowTranscript = { onNoteClick(note.id) },
-                            onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
-                            //TODO: Not implemented yet - sharing the note
-                            onShare = {},
-                        )
-                    }
-                }
-                transcribed.getOrNull(1)?.let { note ->
-                    item(key = note.id) {
-                        NoteSummaryCard(
-                            title = noteTitle(note),
-                            meta = noteMeta(note),
-                            preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
-                            keyPoints = note.reminderLines().take(3),
-                            unread = note.unread,
-                            onClick = { onNoteClick(note.id) },
-                        )
-                    }
-                }
-                val earlier = transcribed.drop(2) + waiting
-                if (earlier.isNotEmpty()) {
-                    item { SectionLabel(stringResource(R.string.earlier)) }
-                    item {
-                        NoteSurface {
-                            earlier.forEachIndexed { index, note ->
-                                val isWaiting = note.transcript == null
-                                val transcription = transcriptions[note.id]
-                                NoteListRow(
+                val recent = transcribed.filter { dayDiff(it.createdAt) <= 1 }
+                val older = transcribed.filter { dayDiff(it.createdAt) > 1 }
+
+                // Today and yesterday, deployed. The newest note gets the full card.
+                listOf("TODAY" to recent.filter { dayDiff(it.createdAt) <= 0 }, "YESTERDAY" to recent.filter { dayDiff(it.createdAt) == 1 })
+                    .filter { it.second.isNotEmpty() }
+                    .forEach { (label, group) ->
+                        item(key = "label-$label") { SectionLabel(label) }
+                        items(group, key = { it.id }) { note ->
+                            if (note.id == recent.first().id) {
+                                NoteCard(
                                     title = noteTitle(note),
-                                    meta = noteMeta(note, transcription),
-                                    height = if (isWaiting) 64.dp else 60.dp,
-                                    onClick = { onNoteClick(note.id) },
-                                    showDivider = index > 0,
-                                ) {
-                                    if (isWaiting) {
-                                        if (transcription is TranscriptionState.Running) {
-                                            TranscribingIndicator(progress = if (transcription.total == 0) null else transcription.done / transcription.total.toFloat())
-                                        }
-                                        else TranscribeNowButton(onClick = { manager.transcribeNow(note.id, note.audioPath, note.createdAt) })
-                                    } else {
-                                        //TODO: Not implemented yet - the row should expand in place, for now it opens the note
-                                        ExpandChevron()
-                                    }
-                                }
+                                    meta = noteMeta(note),
+                                    preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
+                                    keyPoints = note.reminderLines().take(3),
+                                    unread = note.unread,
+                                    onClick = { open(note.id) },
+                                    onLongClick = { toggle(note.id) },
+                                    selected = note.id in selected,
+                                    //TODO: Not implemented yet - playing from the card, use the player of the detail screen
+                                    onPlay = { onNoteClick(note.id) },
+                                    onShowTranscript = { onNoteClick(note.id) },
+                                    onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
+                                    //TODO: Not implemented yet - sharing the note
+                                    onShare = {},
+                                )
+                            } else {
+                                NoteSummaryCard(
+                                    title = noteTitle(note),
+                                    meta = noteMeta(note),
+                                    preview = note.brief ?: note.summary,
+                                    keyPoints = note.reminderLines().take(3),
+                                    unread = note.unread,
+                                    onClick = { open(note.id) },
+                                    onLongClick = { toggle(note.id) },
+                                    selected = note.id in selected,
+                                )
                             }
                         }
+                    }
+
+                // Waiting for transcription, in a folding bar right under them
+                if (waiting.isNotEmpty()) {
+                    item(key = "waiting") {
+                        NoteSurface {
+                            NoteListRow(
+                                title = "${waiting.size} waiting for transcription",
+                                meta = "Transcribed tonight, or tap the bolt",
+                                height = 64.dp,
+                                onClick = { waitingOpen = !waitingOpen },
+                                showDivider = false,
+                            ) { ExpandChevron(expanded = waitingOpen) }
+                            if (waitingOpen) {
+                                NoteRows(waiting, transcriptions, selected, ::open, ::toggle) { manager.transcribeNow(it.id, it.audioPath, it.createdAt) }
+                            }
+                        }
+                    }
+                }
+
+                // Older notes: days, then weeks, then months
+                older.groupBy { olderGroupLabel(it.createdAt) }.forEach { (label, group) ->
+                    item(key = "group-$label") { SectionLabel(label) }
+                    item(key = "rows-$label") {
+                        NoteSurface { NoteRows(group, transcriptions, selected, ::open, ::toggle) {} }
                     }
                 }
             } else {
@@ -217,7 +305,9 @@ fun NotesScreen(
                         meta = noteMeta(note),
                         preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
                         unread = note.unread,
-                        onClick = { onNoteClick(note.id) },
+                        onClick = { open(note.id) },
+                        onLongClick = { toggle(note.id) },
+                        selected = note.id in selected,
                     )
                 }
                 if (waiting.isNotEmpty()) {
@@ -232,5 +322,21 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${selected.size} ${if (selected.size == 1) "note" else "notes"}?") },
+            text = { Text("The recordings and their transcripts will be removed from this device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.deleteNotes(selected)
+                    selected = emptySet()
+                    confirmDelete = false
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 }

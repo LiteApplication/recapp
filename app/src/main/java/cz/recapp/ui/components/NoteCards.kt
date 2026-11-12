@@ -2,7 +2,11 @@ package cz.recapp.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,20 +44,22 @@ import cz.recapp.ui.theme.RecappIcons
 private val CardShape = RoundedCornerShape(24.dp)
 
 /** Rounded tonal surface that holds one note card or a group of rows. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteSurface(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val inner: @Composable () -> Unit = { Column(content = content) }
-    if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = CardShape,
-            color = MaterialTheme.colorScheme.surfaceContainer, content = inner)
-    } else {
-        Surface(modifier = modifier.fillMaxWidth(), shape = CardShape,
-            color = MaterialTheme.colorScheme.surfaceContainer, content = inner)
-    }
+    val clickable = if (onClick != null) Modifier.clip(CardShape).combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier
+    Surface(
+        modifier = modifier.fillMaxWidth().then(clickable),
+        shape = CardShape,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+    ) { Column(content = content) }
 }
 
 @Composable
@@ -108,8 +115,10 @@ fun NoteSummaryCard(
     unread: Boolean,
     onClick: () -> Unit,
     keyPoints: List<String> = emptyList(),
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
-    NoteSurface(onClick = onClick) {
+    NoteSurface(onClick = onClick, onLongClick = onLongClick, selected = selected) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
@@ -131,8 +140,10 @@ fun NoteCard(
     onShowTranscript: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
-    NoteSurface(onClick = onClick) {
+    NoteSurface(onClick = onClick, onLongClick = onLongClick, selected = selected) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
@@ -182,6 +193,7 @@ fun TonalActionButton(icon: ImageVector, contentDescription: String, onClick: ()
 }
 
 /** One row of the "Earlier" group; [trailing] is a chevron or a button. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NoteListRow(
     title: String,
@@ -189,6 +201,8 @@ fun NoteListRow(
     height: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
     showDivider: Boolean,
+    onLongClick: (() -> Unit)? = null,
+    selected: Boolean = false,
     trailing: @Composable () -> Unit,
 ) {
     if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -196,7 +210,8 @@ fun NoteListRow(
         Modifier
             .fillMaxWidth()
             .height(height)
-            .clickable(onClick = onClick)
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 16.dp, end = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -238,10 +253,10 @@ fun TranscribingIndicator(progress: Float?) {
 
 /** Decorative chevron at the end of a collapsed row. */
 @Composable
-fun ExpandChevron() {
+fun ExpandChevron(expanded: Boolean = false) {
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Icon(
-            RecappIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(22.dp),
+            RecappIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(22.dp).rotate(if (expanded) 180f else 0f),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

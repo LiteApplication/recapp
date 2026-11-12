@@ -72,6 +72,20 @@ class RecordingStore(context: Context) {
             runCatching { id to NoteAnalysis.fromJson(f.readText()) }.getOrNull()
         }.toMap()
 
+    /** Deletes the recordings with these ids together with their transcripts, analyses and partial transcriptions. */
+    @Synchronized
+    fun deleteNotes(ids: Set<Long>) {
+        ids.forEach { id ->
+            File(dir, "$id$FINAL_SUFFIX").delete()
+            File(transcriptDir, "$id.txt").delete()
+            File(analysisDir, "$id.json").delete()
+            clearChunks(id)
+        }
+        _transcripts.update { it - ids }
+        _analyses.update { it - ids }
+        refreshCount()
+    }
+
     /** Deletes every transcript and everything made from it, the notes go back to waiting for transcription. */
     fun clearTranscripts() {
         listOf(transcriptDir, analysisDir, partialDir).forEach { dir -> dir.listFiles().orEmpty().forEach { it.deleteRecursively() } }
