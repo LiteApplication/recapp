@@ -65,7 +65,6 @@ fun RecordScreen(
             if (hasMic || state.isRecording) {
                 viewModel.onRecordClick()
             } else {
-                // TODO: Take care of this in the permission screen
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     permissionLauncher.launch(
                         arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
