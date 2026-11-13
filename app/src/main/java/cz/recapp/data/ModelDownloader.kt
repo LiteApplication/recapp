@@ -2,15 +2,18 @@ package cz.recapp.data
 
 import android.content.Context
 import android.net.ConnectivityManager
-import kotlinx.coroutines.CoroutineScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -44,11 +47,10 @@ sealed interface ModelState {
 
 /**
  * Downloads a model into app storage. Resumes from the .part file if a download was stopped.
- * //TODO: Not implemented yet - runs in the app process only, so Android may stop it when the app is in the background (needs a foreground service or WorkManager)
+ * The download itself runs in a [ModelDownloadWorker] (expedited, shown as a foreground service) so it survives
+ * leaving the app; its progress reaches the UI through [states], as the worker lives in the same process.
  */
 class ModelDownloader(private val context: Context) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = mutableMapOf<LocalModel, Job>()
     private val dir get() = File(context.filesDir, "models").also { it.mkdirs() }
 
     private val _states = MutableStateFlow(LocalModel.entries.associateWith { initialState(it) })
@@ -65,38 +67,48 @@ class ModelDownloader(private val context: Context) {
     }
 
     fun start(model: LocalModel, wifiOnly: Boolean) {
-        if (jobs[model]?.isActive == true || _states.value[model] == ModelState.Ready) return
+        if (_states.value[model] is ModelState.Downloading || _states.value[model] == ModelState.Ready) return
         val cm = context.getSystemService(ConnectivityManager::class.java)
         if (cm.activeNetwork == null) return set(model, ModelState.Failed("No internet connection", partFile(model).length()))
         if (wifiOnly && cm.isActiveNetworkMetered) {
             return set(model, ModelState.Failed("Connect to Wi-Fi, or turn off “Download on Wi-Fi only”", partFile(model).length()))
         }
-        jobs[model] = scope.launch {
-            try {
-                download(model)
-                set(model, ModelState.Ready)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                set(model, ModelState.Missing(partFile(model).length()))
-                throw e
-            } catch (e: Exception) {
-                set(model, ModelState.Failed(e.message ?: "Download failed", partFile(model).length()))
-            }
+        set(model, ModelState.Downloading(partFile(model).length(), model.sizeBytes))
+        val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
+            .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL to model.id))
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(model), ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** Runs the download until it ends, fails or the calling coroutine is cancelled. Called by the worker. */
+    suspend fun run(model: LocalModel) {
+        try {
+            withContext(Dispatchers.IO) { download(model) }
+            set(model, ModelState.Ready)
+        } catch (e: CancellationException) {
+            set(model, ModelState.Missing(partFile(model).length()))
+            throw e
+        } catch (e: Exception) {
+            set(model, ModelState.Failed(e.message ?: "Download failed", partFile(model).length()))
         }
     }
 
+    private fun workName(model: LocalModel) = "download-${model.id}"
+
     /** Stops the download but keeps what was downloaded so it can resume. */
     fun cancel(model: LocalModel) {
-        jobs[model]?.cancel()
+        WorkManager.getInstance(context).cancelUniqueWork(workName(model))
     }
 
     fun delete(model: LocalModel) {
-        jobs[model]?.cancel()
+        WorkManager.getInstance(context).cancelUniqueWork(workName(model))
         file(model).delete()
         partFile(model).delete()
         set(model, ModelState.Missing())
     }
 
-    private fun CoroutineScope.download(model: LocalModel) {
+    private suspend fun download(model: LocalModel) {
         val part = partFile(model)
         var done = part.length()
         if (done > model.sizeBytes) { part.delete(); done = 0 }
@@ -117,7 +129,7 @@ class ModelDownloader(private val context: Context) {
                 java.io.FileOutputStream(part, code == 206).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
-                        if (!isActive) throw kotlinx.coroutines.CancellationException()
+                        currentCoroutineContext().ensureActive()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
