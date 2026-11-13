@@ -55,15 +55,35 @@ class RecordingService : Service() {
 
     // Swiping the app away, or the system tearing the service down: save what we have.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // TODO: send a notification at this point saying that the recording was stopped because the
-        // app was closed ?
         recorder.stop()
+        notifyStopped()
         stopForegroundAndSelf()
     }
 
     override fun onDestroy() {
         recorder.stop()
         super.onDestroy()
+    }
+
+    private fun notifyStopped() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(STOPPED_CHANNEL_ID, getString(R.string.recording_stopped_channel), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        nm.notify(
+            STOPPED_NOTIFICATION_ID,
+            NotificationCompat.Builder(this, STOPPED_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle(getString(R.string.recording_stopped_title))
+                .setContentText(getString(R.string.recording_stopped_text))
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 
     private fun buildNotification(): Notification {
@@ -95,6 +115,8 @@ class RecordingService : Service() {
         private const val ACTION_STOP = "cz.recapp.action.STOP_RECORDING"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
+        private const val STOPPED_CHANNEL_ID = "recording_stopped"
+        private const val STOPPED_NOTIFICATION_ID = 4
 
         fun start(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, RecordingService::class.java).setAction(ACTION_START)
