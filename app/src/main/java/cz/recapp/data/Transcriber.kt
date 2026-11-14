@@ -23,7 +23,7 @@ const val TRANSCRIBE_PROMPT = "Transcribe the following speech segment in its or
  * Gemma's audio encoder takes at most 30 s, so a recording is cut into chunks of at most [MAX_CHUNK_S]
  * seconds, each cut at the quietest moment of the last part of the window so no word is split. The chunks
  * are transcribed one after the other and the text is joined.
- * //TODO: Not implemented yet - no context from the previous chunk is given to the next one (names/terms may differ between chunks)
+ * The tail of the text so far is given to the model as context, so names and terms stay the same between chunks.
  */
 class Transcriber(private val context: Context, private val engines: ModelEngine) {
 
@@ -54,7 +54,7 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
                             val shorts = read(file, range.first, (range.last - range.first).toInt())
                             val done = if (isSilent(shorts)) "" else {
                                 val e = engine ?: engines.get().also { engine = it }
-                                transcribeChunk(e, wavBytes(shorts))
+                                transcribeChunk(e, wavBytes(shorts), text.takeLast(CONTEXT_CHARS).toString())
                             }
                             onChunk(i, done)
                             done
@@ -69,10 +69,16 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
             }
         }
 
-    private suspend fun transcribeChunk(engine: com.google.ai.edge.litertlm.Engine, wav: ByteArray): String =
+    private suspend fun transcribeChunk(engine: com.google.ai.edge.litertlm.Engine, wav: ByteArray, context: String): String =
         // Gemma labels non-speech sound with tags like [music] or [noise], that's not a transcript
-        engine.ask(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT))
+        engine.ask(Content.AudioBytes(wav), Content.Text(TRANSCRIBE_PROMPT + contextNote(context)))
             .replace(NON_SPEECH_TAG, "").replace(Regex("\\s+"), " ").trim()
+
+    /** What the previous chunk said, only for spelling names and terms the same way, not to be repeated. */
+    private fun contextNote(context: String): String =
+        if (context.isBlank()) "" else
+            "\n* The speech continues from the text below. It is only context for spelling names and terms, " +
+                "do not transcribe it again, output only what is said in the audio.\nPrevious text: \"…$context\""
 
     private fun read(file: RandomAccessFile, start: Long, count: Int): ShortArray {
         val bytes = ByteArray(count * 2)
@@ -127,6 +133,7 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
     private companion object {
         const val MAX_CHUNK_S = 28 // the model takes 30 s, keep a margin
         const val MIN_CHUNK_S = 18
+        const val CONTEXT_CHARS = 200
         const val SILENCE_RMS = 0.003
         val NON_SPEECH_TAG = Regex("""\[[^\]]*]""")
     }
