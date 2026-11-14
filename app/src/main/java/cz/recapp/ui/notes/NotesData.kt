@@ -20,7 +20,8 @@ fun rememberAllNotes(): List<Note> {
     val transcripts by store.transcripts.collectAsState()
     val analyses by store.analyses.collectAsState()
     val titles by store.titles.collectAsState()
-    return remember(recordings, transcripts, analyses, titles) {
+    val unread by store.unread.collectAsState()
+    return remember(recordings, transcripts, analyses, titles, unread) {
         recordings.map { note ->
             val analysis = analyses[note.id]
             note.copy(
@@ -29,6 +30,7 @@ fun rememberAllNotes(): List<Note> {
                 // short notes have no paragraphs, the opened note then shows the sentence
                 summary = analysis?.let { it.abstract ?: it.brief } ?: note.summary,
                 brief = analysis?.brief ?: note.brief,
+                unread = note.id in unread,
                 reminders = analysis?.reminders ?: note.reminders,
             )
         }

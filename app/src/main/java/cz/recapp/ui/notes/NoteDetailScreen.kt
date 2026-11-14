@@ -38,6 +38,9 @@ fun NoteDetailScreen(
         ?: return
 
     val waiting = note.transcript == null
+    val store = (LocalContext.current.applicationContext as RecappApp).store
+    // opened: read, also when the transcription finishes while the note is open
+    LaunchedEffect(noteId, note.unread) { if (note.unread) store.setUnread(noteId, false) }
     val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val waitText = waitingLabel(rememberScheduleMode())
     val dateLabel = formatNoteDate(note.createdAt)
@@ -60,7 +63,6 @@ fun NoteDetailScreen(
         ) {
             var editing by rememberSaveable(noteId) { mutableStateOf(false) }
             var draft by rememberSaveable(noteId) { mutableStateOf("") }
-            val store = (LocalContext.current.applicationContext as RecappApp).store
             val focus = remember { FocusRequester() }
             fun save() {
                 store.saveTitle(noteId, draft)

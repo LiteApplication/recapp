@@ -12,7 +12,6 @@ data class Note(
     val audioPath: String, //where the audio is stored
     val transcript: String?, //transcript, can be null before app processed recording
     val summary: String?, //abstract, a few paragraphs for longer recordings (shown in the opened note)
-    //TODO: Not implemented yet - unread is not stored yet
     val unread: Boolean = false, //not opened yet
     val brief: String? = null, //one sentence, the only text shown in the notes list
     val reminders: List<Reminder> = emptyList(), //things to remember with their date and time

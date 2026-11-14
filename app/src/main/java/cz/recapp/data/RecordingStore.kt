@@ -25,6 +25,8 @@ class RecordingStore(context: Context) {
 
     private val titleDir = File(context.filesDir, "titles").apply { mkdirs() }
 
+    private val unreadDir = File(context.filesDir, "unread").apply { mkdirs() }
+
     private val partialDir = File(context.filesDir, "partial").apply { mkdirs() }
 
     /** The text of one audio chunk of a note that is still being transcribed, null if it wasn't done yet. */
@@ -56,6 +58,19 @@ class RecordingStore(context: Context) {
     fun saveTranscript(id: Long, text: String) {
         File(transcriptDir, "$id.txt").writeText(text)
         _transcripts.update { it + (id to text) }
+        setUnread(id, true) // a finished transcription is news until the note is opened
+    }
+
+    private val _unread = MutableStateFlow(
+        unreadDir.listFiles().orEmpty().mapNotNull { it.name.toLongOrNull() }.toSet()
+    )
+
+    /** Ids of the notes that were transcribed but not opened yet. */
+    val unread: StateFlow<Set<Long>> = _unread.asStateFlow()
+
+    fun setUnread(id: Long, unread: Boolean) {
+        if (unread) File(unreadDir, "$id").createNewFile() else File(unreadDir, "$id").delete()
+        _unread.update { if (unread) it + id else it - id }
     }
 
     private val _titles = MutableStateFlow(loadTexts(titleDir))
@@ -99,9 +114,11 @@ class RecordingStore(context: Context) {
             File(transcriptDir, "$id.txt").delete()
             File(analysisDir, "$id.json").delete()
             File(titleDir, "$id.txt").delete()
+            File(unreadDir, "$id").delete()
             clearChunks(id)
         }
         _titles.update { it - ids }
+        _unread.update { it - ids }
         _transcripts.update { it - ids }
         _analyses.update { it - ids }
         refreshCount()
@@ -110,8 +127,10 @@ class RecordingStore(context: Context) {
     /** Deletes every transcript and everything made from it, the notes go back to waiting for transcription. */
     fun clearTranscripts() {
         listOf(transcriptDir, analysisDir, partialDir).forEach { dir -> dir.listFiles().orEmpty().forEach { it.deleteRecursively() } }
+        unreadDir.listFiles().orEmpty().forEach { it.delete() }
         _transcripts.value = emptyMap()
         _analyses.value = emptyMap()
+        _unread.value = emptySet()
     }
 
     private fun loadTranscripts(): Map<Long, String> = loadTexts(transcriptDir)
