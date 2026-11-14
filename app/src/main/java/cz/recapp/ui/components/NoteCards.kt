@@ -134,6 +134,7 @@ fun NoteCard(
     meta: String,
     preview: String?,
     keyPoints: List<String>,
+    audioPath: String,
     unread: Boolean,
     onClick: () -> Unit,
     onPlay: () -> Unit,
@@ -148,7 +149,7 @@ fun NoteCard(
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
             BulletList(keyPoints)
-            NoteWaveform(Modifier.padding(top = 4.dp))
+            NoteWaveform(audioPath, Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 PlayButton(isPlaying = false, onClick = onPlay)
                 Row {

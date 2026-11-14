@@ -1,5 +1,7 @@
 package cz.recapp.ui.notes
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -89,6 +91,22 @@ private fun noteMeta(note: Note, transcription: TranscriptionState? = null, sche
     return parts.joinToString(" · ")
 }
 
+/** Opens the Android share sheet with the note as plain text: title, summary, reminders and the transcript. */
+private fun shareNote(context: Context, note: Note, title: String) {
+    val text = buildString {
+        append(title)
+        (note.summary ?: note.brief)?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it) }
+        note.reminderLines().takeIf { it.isNotEmpty() }?.let { lines -> append("\n\nReminders:\n").append(lines.joinToString("\n") { "- $it" }) }
+        note.transcript?.takeIf { it.isNotBlank() }?.let { append("\n\nTranscript:\n").append(it) }
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(send, null))
+}
+
 private fun noteTitle(note: Note) = note.title ?: if (note.noSpeech) "No speech detected" else "Voice memo"
 
 private fun Note.matches(query: String): Boolean = transcript != null && !noSpeech && (
@@ -164,6 +182,7 @@ fun NotesScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
 
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var waitingOpen by rememberSaveable { mutableStateOf(false) }
@@ -248,6 +267,7 @@ fun NotesScreen(
                                     meta = noteMeta(note),
                                     preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
                                     keyPoints = note.reminderLines().take(3),
+                                    audioPath = note.audioPath,
                                     unread = note.unread,
                                     onClick = { open(note.id) },
                                     onLongClick = { toggle(note.id) },
