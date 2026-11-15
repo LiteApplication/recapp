@@ -276,8 +276,7 @@ fun NotesScreen(
                                     onPlay = { onNoteClick(note.id) },
                                     onShowTranscript = { onNoteClick(note.id) },
                                     onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
-                                    //TODO: Not implemented yet - sharing the note
-                                    onShare = {},
+                                    onShare = { shareNote(context, note, noteTitle(note)) },
                                 )
                             } else {
                                 NoteSummaryCard(
