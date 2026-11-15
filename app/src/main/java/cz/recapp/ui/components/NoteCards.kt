@@ -143,15 +143,17 @@ fun NoteCard(
     onShare: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    isPlaying: Boolean = false,
+    progress: Float = 0f, // playhead of the waveform, 0 to 1
 ) {
     NoteSurface(onClick = onClick, onLongClick = onLongClick, selected = selected) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
             BulletList(keyPoints)
-            NoteWaveform(audioPath, Modifier.padding(top = 4.dp))
+            NoteWaveform(audioPath, Modifier.padding(top = 4.dp), progress = progress)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                PlayButton(isPlaying = false, onClick = onPlay)
+                PlayButton(isPlaying = isPlaying, onClick = onPlay)
                 Row {
                     TonalActionButton(RecappIcons.Transcript, "Show transcript", onShowTranscript)
                     TonalActionButton(RecappIcons.Copy, "Copy text", onCopy)

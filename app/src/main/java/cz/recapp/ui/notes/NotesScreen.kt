@@ -3,6 +3,7 @@ package cz.recapp.ui.notes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -136,13 +137,51 @@ private fun olderGroupLabel(createdAt: Long): String {
     }.uppercase(Locale.getDefault())
 }
 
-/** Rows of a group; waiting notes get the transcribe button or their progress. */
+/** Expanded card of a note; it has its own player, and the id in [playingId] is the only note that may play. */
+@Composable
+private fun PlayableNoteCard(
+    note: Note,
+    selected: Boolean,
+    playingId: Long?,
+    setPlayingId: (Long?) -> Unit,
+    open: (Long) -> Unit,
+    toggle: (Long) -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val player = rememberAudioPlayer(note.audioPath)
+    LaunchedEffect(player.isPlaying) { if (player.isPlaying) setPlayingId(note.id) }
+    LaunchedEffect(playingId) { if (playingId != note.id && player.isPlaying) player.togglePlayPause() }
+    NoteCard(
+        title = noteTitle(note),
+        meta = noteMeta(note),
+        preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
+        keyPoints = note.reminderLines().take(3),
+        audioPath = note.audioPath,
+        unread = note.unread,
+        onClick = { open(note.id) },
+        onLongClick = { toggle(note.id) },
+        selected = selected,
+        progress = if (player.durationSeconds > 0f) player.positionSeconds / player.durationSeconds else 0f,
+        isPlaying = player.isPlaying,
+        onPlay = player::togglePlayPause,
+        onShowTranscript = { open(note.id) },
+        onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
+        onShare = { shareNote(context, note, noteTitle(note)) },
+    )
+}
+
+/** Rows of a group; waiting notes get the transcribe button or their progress, transcribed ones expand into their card. */
 @Composable
 private fun NoteRows(
     notes: List<Note>,
     transcriptions: Map<Long, TranscriptionState>,
     selected: Set<Long>,
+    expandedId: Long?,
+    playingId: Long?,
+    setPlayingId: (Long?) -> Unit,
     open: (Long) -> Unit,
+    expand: (Long) -> Unit,
     toggle: (Long) -> Unit,
     transcribeNow: (Note) -> Unit,
 ) {
@@ -154,7 +193,7 @@ private fun NoteRows(
             title = noteTitle(note),
             meta = noteMeta(note, transcription, scheduleMode),
             height = if (isWaiting) 64.dp else 60.dp,
-            onClick = { open(note.id) },
+            onClick = { if (isWaiting || note.noSpeech) open(note.id) else expand(note.id) },
             onLongClick = { toggle(note.id) },
             selected = note.id in selected,
             dimmed = note.noSpeech,
@@ -165,8 +204,12 @@ private fun NoteRows(
                     TranscribingIndicator(progress = if (transcription.total == 0) null else transcription.done / transcription.total.toFloat())
                 } else TranscribeNowButton(onClick = { transcribeNow(note) })
             } else {
-                //TODO: Not implemented yet - the row should expand in place, for now it opens the note
-                ExpandChevron()
+                ExpandChevron(expanded = note.id == expandedId)
+            }
+        }
+        if (!isWaiting && note.id == expandedId) {
+            Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+                PlayableNoteCard(note, note.id in selected, playingId, setPlayingId, open, toggle)
             }
         }
     }
@@ -181,17 +224,17 @@ fun NotesScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
-    val clipboard = LocalClipboardManager.current
-    val context = LocalContext.current
-
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var waitingOpen by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var playingId by remember { mutableStateOf<Long?>(null) } // only one note plays at a time
     val selecting = selected.isNotEmpty()
     val store = (LocalContext.current.applicationContext as RecappApp).store
     BackHandler(enabled = selecting) { selected = emptySet() }
     fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
     fun open(id: Long) { if (selecting) toggle(id) else onNoteClick(id) }
+    fun expand(id: Long) { if (selecting) toggle(id) else expandedId = if (expandedId == id) null else id }
 
     LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
 
@@ -262,22 +305,7 @@ fun NotesScreen(
                         item(key = "label-$label") { SectionLabel(label) }
                         items(group, key = { it.id }) { note ->
                             if (note.id == recent.first().id) {
-                                NoteCard(
-                                    title = noteTitle(note),
-                                    meta = noteMeta(note),
-                                    preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note
-                                    keyPoints = note.reminderLines().take(3),
-                                    audioPath = note.audioPath,
-                                    unread = note.unread,
-                                    onClick = { open(note.id) },
-                                    onLongClick = { toggle(note.id) },
-                                    selected = note.id in selected,
-                                    //TODO: Not implemented yet - playing from the card, use the player of the detail screen
-                                    onPlay = { onNoteClick(note.id) },
-                                    onShowTranscript = { onNoteClick(note.id) },
-                                    onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
-                                    onShare = { shareNote(context, note, noteTitle(note)) },
-                                )
+                                PlayableNoteCard(note, note.id in selected, playingId, { playingId = it }, ::open, ::toggle)
                             } else {
                                 NoteSummaryCard(
                                     title = noteTitle(note),
@@ -305,7 +333,7 @@ fun NotesScreen(
                                 showDivider = false,
                             ) { ExpandChevron(expanded = waitingOpen) }
                             if (waitingOpen) {
-                                NoteRows(waiting, transcriptions, selected, ::open, ::toggle) { manager.transcribeNow(it.id, it.audioPath, it.createdAt) }
+                                NoteRows(waiting, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) { manager.transcribeNow(it.id, it.audioPath, it.createdAt) }
                             }
                         }
                     }
@@ -315,7 +343,7 @@ fun NotesScreen(
                 older.groupBy { olderGroupLabel(it.createdAt) }.forEach { (label, group) ->
                     item(key = "group-$label") { SectionLabel(label) }
                     item(key = "rows-$label") {
-                        NoteSurface { NoteRows(group, transcriptions, selected, ::open, ::toggle) {} }
+                        NoteSurface { NoteRows(group, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) {} }
                     }
                 }
             } else {
