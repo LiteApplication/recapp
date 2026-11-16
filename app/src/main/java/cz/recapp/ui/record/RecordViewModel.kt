@@ -45,7 +45,7 @@ class RecordViewModel(private val app: RecappApp) : ViewModel() {
 
     // Switches between "Transcribes tonight" and "Transcribe now" and remembers the choice.
     fun onTranscribeModeClick() {
-        //TODO: Not implemented yet - only the choice is saved, nothing transcribes yet, neither tonight nor now
+        //TODO: The choice is only saved and shown; TranscriptionScheduler ignores it and follows the schedule from Settings
         val now = !transcribeNow.value
         transcribeNow.value = now
         prefs.edit().putBoolean("transcribe_now", now).apply()
