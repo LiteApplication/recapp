@@ -5,15 +5,21 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="file" path="recordings/"/>
+        <include domain="file" path="transcripts/"/>
+        <include domain="file" path="analysis/"/>
+        <include domain="file" path="titles/"/>
+        <exclude domain="file" path="models/"/>
+        <exclude domain="file" path="stupid-gemma.litertlm"/>
+        <exclude domain="file" path="partial/"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="file" path="recordings/"/>
+        <include domain="file" path="transcripts/"/>
+        <include domain="file" path="analysis/"/>
+        <include domain="file" path="titles/"/>
+        <exclude domain="file" path="models/"/>
+        <exclude domain="file" path="stupid-gemma.litertlm"/>
+        <exclude domain="file" path="partial/"/>
     </device-transfer>
-    -->
 </data-extraction-rules>
