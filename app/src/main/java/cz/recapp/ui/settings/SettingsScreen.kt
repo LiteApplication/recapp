@@ -11,6 +11,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.text.format.Formatter
 import cz.recapp.RecappApp
 import cz.recapp.data.LocalModel
@@ -24,6 +27,12 @@ import cz.recapp.ui.components.RecappBackTopBar
 import cz.recapp.ui.components.SectionLabel
 import cz.recapp.ui.components.SwitchRow
 import cz.recapp.ui.debug.DebugToolsButton
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick: () -> Unit = {}) {
@@ -152,6 +161,13 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
                         (state as? ModelState.Failed)?.partialBytes?.let { it > 0 } == true
                     ) "Resume download" else "Download ${model.title}"
                 )
+            }
+        }
+        // Optional second source, so the model can come from Google Play instead of Hugging Face
+        if (model.playPacks.isNotEmpty() && state !is ModelState.Downloading) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { downloader.startFromPlay(model, context.findActivity()) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Download from Google Play")
             }
         }
 

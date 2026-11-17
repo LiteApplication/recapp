@@ -1,5 +1,6 @@
 package cz.recapp.data
 
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.work.ExistingWorkPolicy
@@ -7,7 +8,15 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.google.android.play.core.assetpacks.AssetPackManagerFactory
+import com.google.android.play.core.assetpacks.AssetPackState
+import com.google.android.play.core.assetpacks.AssetPackStateUpdateListener
+import com.google.android.play.core.assetpacks.model.AssetPackStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -26,9 +35,14 @@ enum class LocalModel(
     val fileName: String,
     val sizeBytes: Long,
     val tagline: String,
+    /** Play Asset Delivery packs holding the model in order (a pack is 1.5 GB at most), empty when it is only on Hugging Face. */
+    val playPacks: List<String> = emptyList(),
 ) {
-    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_588_147_712L, "Faster, less accurate"),
+    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_588_147_712L, "Faster, less accurate", listOf("model_e2b_1", "model_e2b_2")),
     E4B("e4b", "Gemma 4 E4B", "gemma-4-E4B-it.litertlm", 3_659_530_240L, "Slower, more accurate");
+
+    /** The file of the model inside the pack with this index in [playPacks]. */
+    fun packAsset(index: Int) = "$fileName.part${index + 1}"
 
     val url get() = "https://huggingface.co/litert-community/gemma-4-$suffix-it-litert-lm/resolve/main/$fileName"
     private val suffix get() = name
@@ -81,6 +95,110 @@ class ModelDownloader(private val context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(workName(model), ExistingWorkPolicy.KEEP, request)
     }
 
+    // --- Google Play (Play Asset Delivery) ---------------------------------------------------------------------
+
+    private val packs by lazy { AssetPackManagerFactory.getInstance(context) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val playStates = mutableMapOf<String, AssetPackState>()
+    private var playModel: LocalModel? = null
+    private var listening = false
+    private var assembling: Job? = null
+
+    private val playListener = AssetPackStateUpdateListener { state ->
+        playModel?.let { onPlayState(it, state) }
+    }
+
+    /**
+     * Gets the model from Play instead of Hugging Face. Only works when the app is installed from Play
+     * (the download is done by Play, not by this app), so a failure leaves the Hugging Face download as the fallback.
+     * The [activity] lets Play ask for the user's OK to use mobile data.
+     */
+    fun startFromPlay(model: LocalModel, activity: Activity?) {
+        if (model.playPacks.isEmpty()) return
+        if (_states.value[model] is ModelState.Downloading || _states.value[model] == ModelState.Ready) return
+        playModel = model
+        synchronized(playStates) { playStates.clear() }
+        set(model, ModelState.Downloading(0, model.sizeBytes))
+        try {
+            if (!listening) { packs.registerListener(playListener); listening = true }
+            packs.fetch(model.playPacks)
+                .addOnSuccessListener { result -> result.packStates().values.forEach { onPlayState(model, it, activity) } }
+                .addOnFailureListener { failPlay(model, it.message) }
+        } catch (e: Exception) {
+            failPlay(model, e.message)
+        }
+    }
+
+    private fun onPlayState(model: LocalModel, state: AssetPackState, activity: Activity? = null) {
+        val all = synchronized(playStates) {
+            playStates[state.name()] = state
+            model.playPacks.mapNotNull { playStates[it] }
+        }
+        if (all.size < model.playPacks.size) return
+        when {
+            all.any { it.status() == AssetPackStatus.FAILED } -> failPlay(model, "Google Play error ${all.first { it.status() == AssetPackStatus.FAILED }.errorCode()}")
+            all.any { it.status() == AssetPackStatus.CANCELED } -> { stopListening(); set(model, ModelState.Missing(partFile(model).length())) }
+            all.any { it.status() == AssetPackStatus.REQUIRES_USER_CONFIRMATION } ->
+                if (activity != null) packs.showCellularDataConfirmation(activity) else failPlay(model, "Connect to Wi-Fi, or confirm mobile data in Google Play")
+            all.all { it.status() == AssetPackStatus.COMPLETED } -> assemble(model)
+            else -> {
+                val total = all.sumOf { it.totalBytesToDownload() }
+                if (total > 0) set(model, ModelState.Downloading(all.sumOf { it.bytesDownloaded() }, total))
+            }
+        }
+    }
+
+    private fun failPlay(model: LocalModel, reason: String?) {
+        stopListening()
+        set(model, ModelState.Failed("Could not download from Google Play (${reason ?: "unknown error"}). This only works for the Play Store version of the app.", partFile(model).length()))
+    }
+
+    private fun stopListening() {
+        if (listening) { packs.unregisterListener(playListener); listening = false }
+    }
+
+    /** Joins the downloaded packs into the model file, then drops the packs so the model isn't stored twice. */
+    private fun assemble(model: LocalModel) {
+        if (assembling?.isActive == true) return
+        assembling = scope.launch {
+            try {
+                val part = partFile(model)
+                part.delete()
+                if (dir.usableSpace < model.sizeBytes) throw IOException("Not enough free space (needs ${model.sizeBytes / 1_000_000} MB)")
+                var done = 0L
+                var lastUpdate = 0L
+                java.io.FileOutputStream(part).use { out ->
+                    val buf = ByteArray(1024 * 1024)
+                    model.playPacks.forEachIndexed { i, pack ->
+                        val root = packs.getPackLocation(pack)?.assetsPath() ?: throw IOException("Pack $pack is missing")
+                        File(root, model.packAsset(i)).inputStream().use { input ->
+                            while (true) {
+                                ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                val now = System.currentTimeMillis()
+                                if (now - lastUpdate > 250) { lastUpdate = now; set(model, ModelState.Downloading(done, model.sizeBytes)) }
+                            }
+                        }
+                    }
+                }
+                if (part.length() != model.sizeBytes) { part.delete(); throw IOException("The Play download is incomplete") }
+                if (!part.renameTo(file(model))) throw IOException("Could not save the model")
+                set(model, ModelState.Ready)
+                model.playPacks.forEach { runCatching { packs.removePack(it) } }
+            } catch (e: CancellationException) {
+                set(model, ModelState.Missing(partFile(model).length()))
+                throw e
+            } catch (e: Exception) {
+                set(model, ModelState.Failed(e.message ?: "Could not save the model", partFile(model).length()))
+            } finally {
+                stopListening()
+            }
+        }
+    }
+
     /** Runs the download until it ends, fails or the calling coroutine is cancelled. Called by the worker. */
     suspend fun run(model: LocalModel) {
         try {
@@ -99,10 +217,19 @@ class ModelDownloader(private val context: Context) {
     /** Stops the download but keeps what was downloaded so it can resume. */
     fun cancel(model: LocalModel) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(model))
+        cancelPlay(model)
+    }
+
+    private fun cancelPlay(model: LocalModel) {
+        if (model.playPacks.isEmpty()) return
+        assembling?.cancel()
+        runCatching { packs.cancel(model.playPacks) }
     }
 
     fun delete(model: LocalModel) {
         WorkManager.getInstance(context).cancelUniqueWork(workName(model))
+        cancelPlay(model)
+        model.playPacks.forEach { runCatching { packs.removePack(it) } }
         file(model).delete()
         partFile(model).delete()
         set(model, ModelState.Missing())

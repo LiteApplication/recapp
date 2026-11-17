@@ -30,6 +30,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    // The E2B model is split in two on-demand asset packs, as a pack can be 1.5 GB at most (see scripts/split-e2b-model.sh)
+    assetPacks += listOf(":model_e2b_1", ":model_e2b_2")
     buildFeatures {
         compose = true
     }
@@ -61,4 +63,5 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.play.asset.delivery)
 }

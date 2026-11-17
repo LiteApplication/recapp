@@ -9,7 +9,12 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/model_e2b_*/build
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+# Model parts for the Play asset packs, produced by scripts/split-e2b-model.sh
+/model_e2b_*/src/main/assets/*.part*
+# The full models must never be committed (the split parts above are what ships via Play)
+gemma-4-*.litertlm
