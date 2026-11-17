@@ -1,12 +1,9 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# R8 rules, AGP passes every file in src/main/keepRules to R8.
+# See https://d.android.com/r/tools/r8/keep-rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# LiteRT-LM is called from native code (JNI) by class and method name, so it must keep its names.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+
+# Readable stack traces in the Play Console
+-keepattributes SourceFile,LineNumberTable

@@ -21,8 +21,8 @@ android {
         applicationId = "cz.recapp"
         minSdk = 30
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,8 +42,13 @@ android {
     buildTypes {
         release {
             signingConfigs.findByName("release")?.let { signingConfig = it }
+            // R8: shrinks and obfuscates the code; the mapping file goes into the bundle so Play can deobfuscate crashes
             optimization {
-                enable = false
+                enable = true
+            }
+            // Native debug symbols of the bundled .so files (LiteRT-LM) go into the bundle too, for native crash reports
+            ndk {
+                debugSymbolLevel = "FULL"
             }
         }
     }
