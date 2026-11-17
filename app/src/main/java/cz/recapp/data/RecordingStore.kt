@@ -2,6 +2,7 @@ package cz.recapp.data
 
 import android.content.Context
 import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.util.Log
 import cz.recapp.TAG
 import cz.recapp.ui.notes.Note
@@ -168,6 +169,39 @@ class RecordingStore(context: Context) {
         if (kept == null) Log.e(TAG, "Could not finalize ${part.name}")
         refreshCount()
         return kept
+    }
+
+    /**
+     * Creates an empty part file with an id nobody uses yet, so imports running at the same time (or in the
+     * same millisecond) can't pick the same one. Taking the file is what reserves the id.
+     */
+    @Synchronized
+    private fun reservePartFile(): File {
+        var id = System.currentTimeMillis()
+        while (File(dir, "$id$FINAL_SUFFIX").exists() || !newPartFile(id).createNewFile()) id++
+        return newPartFile(id)
+    }
+
+    /**
+     * Copies an audio file shared by another app into a new note. Android sniffs the content rather than the
+     * extension, so any format it can play is kept as is under the usual file name.
+     * @return true if a note was created, false if the file isn't readable audio.
+     */
+    fun importAudio(context: Context, uri: Uri): Boolean {
+        if (!hasEnoughSpace()) return false
+        val part = reservePartFile()
+        try {
+            val copied = context.contentResolver.openInputStream(uri)?.use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (copied == null || readDuration(part) <= 0) { // not audio, or empty
+                part.delete()
+                return false
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not import shared audio", e)
+            part.delete()
+            return false
+        }
+        return finalize(part) != null
     }
 
     /** Finalizes every leftover `.part` file. Call once at process start, before any recording. */

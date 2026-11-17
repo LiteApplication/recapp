@@ -1,6 +1,11 @@
 package cz.recapp
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
+import kotlin.concurrent.thread
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -63,9 +68,41 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) importSharedAudio(intent)
         setContent {
             RecappTheme {
                 RecappApp()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        importSharedAudio(intent)
+    }
+
+    /** Turns audio shared from another app into notes, transcription is then scheduled like for a recording. */
+    @Suppress("DEPRECATION")
+    private fun importSharedAudio(intent: Intent?) {
+        val uris: List<Uri> = when (intent?.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            )
+            Intent.ACTION_SEND_MULTIPLE ->
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        intent?.action = null // don't import again if the intent is delivered twice
+        if (uris.isEmpty()) return
+        val app = application as RecappApp
+        thread {
+            val imported = uris.count { app.store.importAudio(app, it) }
+            runOnUiThread {
+                val text = if (imported == 0) getString(R.string.import_failed)
+                else resources.getQuantityString(R.plurals.imported_notes, imported, imported)
+                Toast.makeText(this, text, Toast.LENGTH_LONG).show()
             }
         }
     }
