@@ -152,8 +152,41 @@ fun NoteDetailScreen(
 
                 Spacer(Modifier.height(16.dp))
 
+                val transcriptText = note.transcript.orEmpty()
+                val annotatedString = androidx.compose.ui.text.buildAnnotatedString {
+                    val regex = Regex("\\[([0-9.]+)-[0-9.]+]\\s*")
+                    var lastEnd = 0
+                    regex.findAll(transcriptText).forEach { matchResult ->
+                        if (matchResult.range.first > lastEnd) {
+                            append(transcriptText.substring(lastEnd, matchResult.range.first))
+                        }
+                        val startSecStr = matchResult.groupValues[1]
+                        val startSec = startSecStr.toFloatOrNull() ?: 0f
+                        
+                        val link = androidx.compose.ui.text.LinkAnnotation.Clickable(
+                            tag = "timestamp",
+                            styles = androidx.compose.ui.text.TextLinkStyles(
+                                style = androidx.compose.ui.text.SpanStyle(
+                                    color = MaterialTheme.colorScheme.primary, 
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                                )
+                            ),
+                            linkInteractionListener = { player.playFrom(startSec) }
+                        )
+                        
+                        pushLink(link)
+                        append("▶ ")
+                        pop()
+                        
+                        lastEnd = matchResult.range.last + 1
+                    }
+                    if (lastEnd < transcriptText.length) {
+                        append(transcriptText.substring(lastEnd))
+                    }
+                }
+
                 Text(
-                    text = note.transcript.orEmpty(),
+                    text = annotatedString,
                     style = MaterialTheme.typography.bodyLarge
                 )
             }

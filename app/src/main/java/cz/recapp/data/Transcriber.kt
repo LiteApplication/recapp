@@ -54,12 +54,20 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
                             val shorts = read(file, range.first, (range.last - range.first).toInt())
                             val done = if (isSilent(shorts)) "" else {
                                 val e = engine ?: engines.get().also { engine = it }
-                                transcribeChunk(e, wavBytes(shorts), text.takeLast(CONTEXT_CHARS).toString())
+                                val cleanContext = text.toString().replace(Regex("\\[[0-9.]+-[0-9.]+]\\s*"), "")
+                                val rawTranscript = transcribeChunk(e, wavBytes(shorts), cleanContext.takeLast(CONTEXT_CHARS))
+                                if (rawTranscript.isEmpty()) "" else {
+                                    val startSec = range.first.toFloat() / SAMPLE_RATE
+                                    val endSec = range.last.toFloat() / SAMPLE_RATE
+                                    val startFmt = String.format(java.util.Locale.US, "%.1f", startSec)
+                                    val endFmt = String.format(java.util.Locale.US, "%.1f", endSec)
+                                    "[$startFmt-$endFmt] $rawTranscript"
+                                }
                             }
                             onChunk(i, done)
                             done
                         }
-                        if (piece.isNotEmpty()) text.append(if (text.isEmpty()) "" else " ").append(piece)
+                        if (piece.isNotEmpty()) text.append(if (text.isEmpty()) "" else "\n").append(piece)
                         onProgress(i + 1, chunks.size)
                     }
                 }
