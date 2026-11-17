@@ -1,30 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon foreground: the Recapp microphone, the R is a hole that shows the background. Drawn on a 512 grid and scaled into the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M31,63.928c0,0 6.4,-11 12.1,-13.1c7.2,-2.6 26,-1.4 26,-1.4l38.1,38.1L107,108.928l-32,-1L31,63.928z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="85.84757"
-                android:endY="92.4963"
-                android:startX="42.9492"
-                android:startY="49.59793"
-                android:type="linear">
-                <item
-                    android:color="#44000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="nonZero"
-        android:pathData="M65.3,45.828l3.8,-6.6c0.2,-0.4 0.1,-0.9 -0.3,-1.1c-0.4,-0.2 -0.9,-0.1 -1.1,0.3l-3.9,6.7c-6.3,-2.8 -13.4,-2.8 -19.7,0l-3.9,-6.7c-0.2,-0.4 -0.7,-0.5 -1.1,-0.3C38.8,38.328 38.7,38.828 38.9,39.228l3.8,6.6C36.2,49.428 31.7,56.028 31,63.928h46C76.3,56.028 71.8,49.428 65.3,45.828zM43.4,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2c-0.3,-0.7 -0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C45.3,56.528 44.5,57.328 43.4,57.328L43.4,57.328zM64.6,57.328c-0.8,0 -1.5,-0.5 -1.8,-1.2s-0.1,-1.5 0.4,-2.1c0.5,-0.5 1.4,-0.7 2.1,-0.4c0.7,0.3 1.2,1 1.2,1.8C66.5,56.528 65.6,57.328 64.6,57.328L64.6,57.328z"
-        android:strokeWidth="1"
-        android:strokeColor="#00000000" />
+    <group
+        android:scaleX="0.17"
+        android:scaleY="0.17"
+        android:translateX="10.48"
+        android:translateY="12.43">
+        <path
+            android:fillColor="#FFEADDFF"
+            android:fillType="evenOdd"
+            android:pathData="M 256 76 C 211.68 76 176 111.68 176 156 L 176 236 C 176 280.32 211.68 316 256 316 C 300.32 316 336 280.32 336 236 L 336 156 C 336 111.68 300.32 76 256 76 z M 226 126 L 262 126 C 285.03014 126 304 144.96988 304 168 C 304 184.49025 294.19501 198.76373 280.2168 205.61719 L 303.9668 244.73438 A 14 14 0 0 1 299.26562 263.9668 A 14 14 0 0 1 280.0332 259.26562 L 250.12109 210 L 240 210 L 240 252 A 14 14 0 0 1 226 266 A 14 14 0 0 1 212 252 L 212 196 L 212 140 A 14 14 0 0 1 213.875 133 A 14 14 0 0 1 219 127.875 A 14 14 0 0 1 226 126 z M 240 154 L 240 182 L 262 182 C 269.89783 182 276 175.89782 276 168 C 276 160.10218 269.89783 154 262 154 L 240 154 z M 139 223 A 13 13 0 0 0 126 236 C 126 303.25649 177.42954 358.80348 243 365.35352 L 243 387 L 200 387 A 13 13 0 0 0 187 400 A 13 13 0 0 0 200 413 L 312 413 A 13 13 0 0 0 325 400 A 13 13 0 0 0 312 387 L 269 387 L 269 365.35352 C 334.57046 358.80348 386 303.25649 386 236 A 13 13 0 0 0 373 223 A 13 13 0 0 0 360 236 C 360 293.59164 313.59161 340 256 340 C 198.40839 340 152 293.59164 152 236 A 13 13 0 0 0 139 223 z" />
+    </group>
 </vector>

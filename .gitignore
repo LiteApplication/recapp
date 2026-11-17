@@ -18,3 +18,7 @@ local.properties
 /model_e2b_*/src/main/assets/*.part*
 # The full models must never be committed (the split parts above are what ships via Play)
 gemma-4-*.litertlm
+# Signing: the keystore and its passwords must never be committed
+*.jks
+*.keystore
+keystore.properties

@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing: keystore.properties (gitignored, see keystore.properties.example) or the RECAPP_* environment variables
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signingValue(key: String, env: String): String? = keystoreProps.getProperty(key) ?: System.getenv(env)
 
 android {
     namespace = "cz.recapp"
@@ -19,8 +27,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        val storeFile = signingValue("storeFile", "RECAPP_STORE_FILE")
+        if (storeFile != null) {
+            create("release") {
+                this.storeFile = rootProject.file(storeFile)
+                storePassword = signingValue("storePassword", "RECAPP_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "RECAPP_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "RECAPP_KEY_PASSWORD") ?: signingValue("storePassword", "RECAPP_STORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                 enable = false
             }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome (themed) launcher icon: same shape as the foreground, any color works as the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.17"
+        android:scaleY="0.17"
+        android:translateX="10.48"
+        android:translateY="12.43">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M 256 76 C 211.68 76 176 111.68 176 156 L 176 236 C 176 280.32 211.68 316 256 316 C 300.32 316 336 280.32 336 236 L 336 156 C 336 111.68 300.32 76 256 76 z M 226 126 L 262 126 C 285.03014 126 304 144.96988 304 168 C 304 184.49025 294.19501 198.76373 280.2168 205.61719 L 303.9668 244.73438 A 14 14 0 0 1 299.26562 263.9668 A 14 14 0 0 1 280.0332 259.26562 L 250.12109 210 L 240 210 L 240 252 A 14 14 0 0 1 226 266 A 14 14 0 0 1 212 252 L 212 196 L 212 140 A 14 14 0 0 1 213.875 133 A 14 14 0 0 1 219 127.875 A 14 14 0 0 1 226 126 z M 240 154 L 240 182 L 262 182 C 269.89783 182 276 175.89782 276 168 C 276 160.10218 269.89783 154 262 154 L 240 154 z M 139 223 A 13 13 0 0 0 126 236 C 126 303.25649 177.42954 358.80348 243 365.35352 L 243 387 L 200 387 A 13 13 0 0 0 187 400 A 13 13 0 0 0 200 413 L 312 413 A 13 13 0 0 0 325 400 A 13 13 0 0 0 312 387 L 269 387 L 269 365.35352 C 334.57046 358.80348 386 303.25649 386 236 A 13 13 0 0 0 373 223 A 13 13 0 0 0 360 236 C 360 293.59164 313.59161 340 256 340 C 198.40839 340 152 293.59164 152 236 A 13 13 0 0 0 139 223 z" />
+    </group>
+</vector>
