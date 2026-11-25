@@ -3,6 +3,7 @@ package cz.recapp.ui.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -35,7 +36,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick: () -> Unit = {}, onLicensesClick: () -> Unit = {}) {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("recapp", 0)
     val downloader = (context.applicationContext as RecappApp).downloader
@@ -198,6 +199,14 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             Spacer(Modifier.height(24.dp))
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.height(24.dp))
+        HorizontalDivider()
+        Text(
+            "Open source licenses",
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onLicensesClick).padding(vertical = 16.dp),
+        )
+        HorizontalDivider()
         DebugToolsButton(onClick = onDebugClick) // debug builds only
         Spacer(Modifier.height(24.dp))
     }

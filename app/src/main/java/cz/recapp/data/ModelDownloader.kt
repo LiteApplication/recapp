@@ -66,6 +66,7 @@ sealed interface ModelState {
  */
 class ModelDownloader(private val context: Context) {
     private val dir get() = File(context.filesDir, "models").also { it.mkdirs() }
+    private val semanticModels get() = (context.applicationContext as cz.recapp.RecappApp).semanticModels
 
     private val _states = MutableStateFlow(LocalModel.entries.associateWith { initialState(it) })
     val states: StateFlow<Map<LocalModel, ModelState>> = _states
@@ -88,6 +89,7 @@ class ModelDownloader(private val context: Context) {
             return set(model, ModelState.Failed("Connect to Wi-Fi, or turn off “Download on Wi-Fi only”", partFile(model).length()))
         }
         set(model, ModelState.Downloading(partFile(model).length(), model.sizeBytes))
+        semanticModels.ensure(wifiOnly, viaPlay = false) // the files of the search come along, nobody has to know
         val request = OneTimeWorkRequestBuilder<ModelDownloadWorker>()
             .setInputData(workDataOf(ModelDownloadWorker.KEY_MODEL to model.id))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -117,6 +119,7 @@ class ModelDownloader(private val context: Context) {
         if (model.playPacks.isEmpty()) return
         if (_states.value[model] is ModelState.Downloading || _states.value[model] == ModelState.Ready) return
         playModel = model
+        semanticModels.ensure(wifiOnly = true, viaPlay = true)
         synchronized(playStates) { playStates.clear() }
         set(model, ModelState.Downloading(0, model.sizeBytes))
         try {

@@ -26,4 +26,5 @@ rootProject.name = "Recapp"
 include(":app")
 include(":model_e2b_1")
 include(":model_e2b_2")
+include(":model_embeddinggemma")
  

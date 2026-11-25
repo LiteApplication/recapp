@@ -37,6 +37,7 @@ class TranscriptionManager(
     context: Context,
     private val store: RecordingStore,
     private val engines: ModelEngine,
+    private val semantic: cz.recapp.search.SemanticSearch? = null,
 ) {
     private val transcriber = Transcriber(context, engines)
     private val summarizer = Summarizer(engines)
@@ -103,9 +104,10 @@ class TranscriptionManager(
                 chunks = total
                 set(noteId, TranscriptionState.Running(done, total + Summarizer.STEPS))
             }
+            var analysis: NoteAnalysis? = null
             if (text.isNotBlank()) {
                 try {
-                    val analysis = summarizer.analyse(text, recordedAt) { step ->
+                    analysis = summarizer.analyse(text, recordedAt) { step ->
                         set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
                     }
                     store.saveAnalysis(noteId, analysis)
@@ -117,6 +119,15 @@ class TranscriptionManager(
             }
             store.saveTranscript(noteId, text.ifBlank { NO_SPEECH })
             store.clearChunks(noteId)
+            if (text.isNotBlank()) {
+                try {
+                    semantic?.indexNote(noteId, store.titles.value[noteId] ?: analysis?.title, analysis?.let { it.abstract ?: it.brief }, text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Indexing $noteId for the search failed, the note is still saved", e) // found by plain search anyway
+                }
+            }
             _states.update { it - noteId }
         } catch (e: CancellationException) {
             _states.update { it - noteId } // the saved chunks are kept, the next run continues from them

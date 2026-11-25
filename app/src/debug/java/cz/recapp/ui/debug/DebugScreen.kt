@@ -65,6 +65,7 @@ fun DebugScreen(onBack: () -> Unit, onReplayIntro: () -> Unit, viewModel: DebugV
                 style = MaterialTheme.typography.bodyMedium,
             )
             TextButton(onClick = viewModel::unloadModel, enabled = !state.busy) { Text("Unload model") }
+            TextButton(onClick = viewModel::testEmbeddings, enabled = !state.busy) { Text("Test embeddings") }
 
             Spacer(Modifier.height(8.dp))
             SectionLabel("TEXT BACKEND", startPadding = 0.dp)

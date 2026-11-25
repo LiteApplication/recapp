@@ -16,6 +16,10 @@
 local.properties
 # Model parts for the Play asset packs, produced by scripts/split-e2b-model.sh
 /model_e2b_*/src/main/assets/*.part*
+# EmbeddingGemma for the semantic search, put in the pack by scripts/add-embedding-model.sh
+/model_embeddinggemma/build
+/model_embeddinggemma/src/main/assets/*.tflite
+/model_embeddinggemma/src/main/assets/*.model
 # The full models must never be committed (the split parts above are what ships via Play)
 gemma-4-*.litertlm
 # Signing: the keystore and its passwords must never be committed

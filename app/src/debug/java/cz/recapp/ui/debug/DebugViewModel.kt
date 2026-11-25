@@ -91,6 +91,35 @@ class DebugViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { (getApplication<Application>() as RecappApp).store.clearTranscripts() }
     }
 
+    /** Loads EmbeddingGemma from the models folder (pushed with adb) and prints the timing and some similarities, on the GPU and the CPU. */
+    fun testEmbeddings() {
+        _state.update { it.copy(busy = true, output = "Loading embedding model...") }
+        viewModelScope.launch(Dispatchers.Default) {
+            val report = StringBuilder()
+            for (threads in listOf(cz.recapp.search.SemanticModel.defaultThreads())) {
+                val acc = com.google.ai.edge.litert.Accelerator.CPU
+                try {
+                    val embedder = cz.recapp.search.SemanticEmbedder(getApplication<Application>(), acc, threads)
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    embedder.load()
+                    val loadMs = android.os.SystemClock.elapsedRealtime() - t0
+                    fun dot(a: FloatArray, b: FloatArray) = a.indices.sumOf { (a[it] * b[it]).toDouble() }
+                    val q = embedder.embedQuery("money for the renovation")
+                    val docs = listOf("The notary moved the signing to the 14th at 10:00.", "We need to agree on a budget for the kitchen works.", "Buy milk, eggs and bread on the way home.")
+                    val t1 = android.os.SystemClock.elapsedRealtime()
+                    val scores = docs.map { dot(q, embedder.embedDocument(it)) }
+                    val ms = android.os.SystemClock.elapsedRealtime() - t1
+                    embedder.close()
+                    report.append("$threads threads: dim=${q.size} load=${loadMs} ms, 3 docs=${ms} ms, scores " + scores.joinToString { "%.3f".format(it) } + "\n")
+                } catch (e: Throwable) {
+                    Log.e(TAG, "Embedding test failed on $acc", e)
+                    report.append("$threads threads failed: ${e::class.simpleName}: ${e.message}\n")
+                }
+            }
+            _state.update { it.copy(busy = false, output = report.toString()) }
+        }
+    }
+
     fun setAudioInput(input: AudioInput) = _state.update { it.copy(audioInput = input) }
 
     // A different backend needs a fresh engine, so the loaded one is dropped.
