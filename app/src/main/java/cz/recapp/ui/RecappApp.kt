@@ -9,6 +9,7 @@ import androidx.navigation.compose.rememberNavController
 import cz.recapp.ui.record.RecordScreen
 import cz.recapp.ui.notes.NotesScreen
 import cz.recapp.ui.notes.NoteDetailScreen
+import cz.recapp.ui.settings.LicensesScreen
 import cz.recapp.ui.settings.SettingsScreen
 import cz.recapp.ui.debug.DEBUG_ROUTE
 import cz.recapp.ui.debug.debugDestinations
@@ -81,8 +82,13 @@ fun RecappApp() {
                 onBack = {
                     navController.popBackStack()
                 },
-                onDebugClick = { navController.navigate(DEBUG_ROUTE) }
+                onDebugClick = { navController.navigate(DEBUG_ROUTE) },
+                onLicensesClick = { navController.navigate("licenses") }
             )
+        }
+
+        composable("licenses") {
+            LicensesScreen(onBack = { navController.popBackStack() })
         }
 
         // Only does something in debug builds

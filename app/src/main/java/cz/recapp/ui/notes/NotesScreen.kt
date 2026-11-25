@@ -23,12 +23,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -107,6 +110,20 @@ private fun shareNote(context: Context, note: Note, title: String) {
     }
     context.startActivity(Intent.createChooser(send, null))
 }
+
+/** Below this similarity a note is not about the query (the unrelated notes score around 0.1 to 0.25, the related ones from 0.35). */
+private const val MIN_SEMANTIC_SCORE = 0.3f
+
+/** Notes that contain the words of the query come first, then the ones close in meaning, best first. */
+private fun rankedMatches(notes: List<Note>, query: String, scores: Map<Long, Float>): List<Note> =
+    notes.mapNotNull { note ->
+        val score = scores[note.id]
+        when {
+            note.matches(query) -> note to 1f + (score ?: 0f)
+            note.transcript != null && !note.noSpeech && score != null && score >= MIN_SEMANTIC_SCORE -> note to score
+            else -> null
+        }
+    }.sortedByDescending { it.second }.map { it.first }
 
 private fun noteTitle(note: Note) = note.title ?: if (note.noSpeech) "No speech detected" else "Voice memo"
 
@@ -230,13 +247,27 @@ fun NotesScreen(
     var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var playingId by remember { mutableStateOf<Long?>(null) } // only one note plays at a time
     val selecting = selected.isNotEmpty()
-    val store = (LocalContext.current.applicationContext as RecappApp).store
+    val app = LocalContext.current.applicationContext as RecappApp
+    val store = app.store
+    val semantic = app.semantic
     BackHandler(enabled = selecting) { selected = emptySet() }
     fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
     fun open(id: Long) { if (selecting) toggle(id) else onNoteClick(id) }
     fun expand(id: Long) { if (selecting) toggle(id) else expandedId = if (expandedId == id) null else id }
 
     LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
+
+    // The model loads as soon as the search bar opens. Until then (or when the search model is not on the device)
+    // the plain text search answers, then the results switch over to the ones ranked by meaning.
+    val semanticReady by semantic.ready.collectAsState()
+    var semanticScores by remember { mutableStateOf(emptyMap<Long, Float>()) }
+    LaunchedEffect(searching) { if (searching) semantic.open() else semantic.close() }
+    DisposableEffect(Unit) { onDispose { semantic.close() } }
+    LaunchedEffect(query, semanticReady) {
+        if (!semanticReady || query.isBlank()) { semanticScores = emptyMap(); return@LaunchedEffect }
+        delay(250) // typing restarts this effect, so only the query the user stopped on is embedded
+        semanticScores = semantic.search(query).associate { it.noteId to it.score }
+    }
 
     val notes = rememberAllNotes()
     val (transcriptions, manager) = rememberTranscriptions()
@@ -347,7 +378,7 @@ fun NotesScreen(
                     }
                 }
             } else {
-                val matching = notes.filter { it.matches(query) }
+                val matching = if (semanticReady) rankedMatches(notes, query, semanticScores) else notes.filter { it.matches(query) }
                 item { SectionLabel("${matching.size} notes") }
                 items(matching, key = { it.id }) { note ->
                     NoteSummaryCard(
