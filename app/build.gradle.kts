@@ -96,4 +96,6 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.asset.delivery)
+    // play-services-basement (via asset delivery) drags in the outdated fragment 1.1.0, which Play flags
+    implementation("androidx.fragment:fragment:1.8.9")
 }
