@@ -1,6 +1,9 @@
 package cz.recapp.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,7 +26,8 @@ fun MainScreen(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = topBar,
-        bottomBar = { BottomBar(selectedIndex = selectedTab, onSelect = onTabSelected) },
+        // The real bar is drawn once above the NavHost (RecappApp), this invisible copy only reserves its space
+        bottomBar = { Box(Modifier.alpha(0f).clearAndSetSemantics {}) { BottomBar(selectedIndex = selectedTab) } },
         floatingActionButton = floatingActionButton,
     ) { innerPadding ->
         Column(

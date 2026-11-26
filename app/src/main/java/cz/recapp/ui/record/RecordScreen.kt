@@ -12,7 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import cz.recapp.ui.haptics.LocalHaptics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -86,6 +97,12 @@ fun RecordContent(
     onNotesClick: () -> Unit = {},
     onTranscribeModeClick: () -> Unit = {},
 ) {
+    val haptics = LocalHaptics.current
+    var wasRecording by remember { mutableStateOf(state.isRecording) }
+    LaunchedEffect(state.isRecording) {
+        if (wasRecording && !state.isRecording) haptics.settle()
+        wasRecording = state.isRecording
+    }
     MainScreen(
         topBar = {
             RecappTopBar(title = stringResource(R.string.app_name)) {
@@ -124,12 +141,24 @@ fun RecordContent(
                     modifier = Modifier.fillMaxHeight().padding(horizontal = 20.dp),
                 )
             }
-            RecordButton(isRecording = state.isRecording, onClick = onRecordClick)
-            Text(
-                text = stringResource(if (state.isRecording) R.string.recording_press_to_stop else R.string.press_record_to_start),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            RecordButton(
+                isRecording = state.isRecording,
+                onClick = onRecordClick,
+                level = state.levels.lastOrNull() ?: 0f,
             )
+            AnimatedContent(
+                targetState = state.isRecording,
+                transitionSpec = {
+                    (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
+                },
+                label = "hint",
+            ) { recording ->
+                Text(
+                    text = stringResource(if (recording) R.string.recording_press_to_stop else R.string.press_record_to_start),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

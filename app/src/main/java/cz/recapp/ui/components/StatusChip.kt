@@ -16,11 +16,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import cz.recapp.ui.haptics.rememberPressSpring
 
 /** Small outlined chip that states something ("Transcribes tonight"); tappable when [onClick] is given. */
 @Composable
 fun StatusChip(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(8.dp)
+    val press = rememberPressSpring(0.94f)
     val color = androidx.compose.ui.graphics.Color.Transparent
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -35,8 +37,8 @@ fun StatusChip(text: String, icon: ImageVector, modifier: Modifier = Modifier, o
         }
     }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier.height(32.dp), shape = shape, color = color,
-            contentColor = contentColor, border = border, content = content)
+        Surface(onClick = onClick, modifier = modifier.then(press.modifier).height(32.dp), shape = shape, color = color,
+            interactionSource = press.interactionSource, contentColor = contentColor, border = border, content = content)
     } else {
         Surface(modifier = modifier.height(32.dp), shape = shape, color = color,
             contentColor = contentColor, border = border, content = content)

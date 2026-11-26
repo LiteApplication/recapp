@@ -2,8 +2,14 @@ package cz.recapp.ui.notes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +58,7 @@ import cz.recapp.ui.components.SectionLabel
 import cz.recapp.data.TranscriptionState
 import cz.recapp.ui.components.TranscribeNowButton
 import cz.recapp.ui.components.TranscribingIndicator
+import cz.recapp.ui.haptics.LocalHaptics
 import cz.recapp.ui.theme.RecappIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -163,6 +170,7 @@ private fun PlayableNoteCard(
     setPlayingId: (Long?) -> Unit,
     open: (Long) -> Unit,
     toggle: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -185,6 +193,7 @@ private fun PlayableNoteCard(
         onShowTranscript = { open(note.id) },
         onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
         onShare = { shareNote(context, note, noteTitle(note)) },
+        modifier = modifier,
     )
 }
 
@@ -224,7 +233,11 @@ private fun NoteRows(
                 ExpandChevron(expanded = note.id == expandedId)
             }
         }
-        if (!isWaiting && note.id == expandedId) {
+        AnimatedVisibility(
+            visible = !isWaiting && note.id == expandedId,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
             Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
                 PlayableNoteCard(note, note.id in selected, playingId, setPlayingId, open, toggle)
             }
@@ -251,7 +264,8 @@ fun NotesScreen(
     val store = app.store
     val semantic = app.semantic
     BackHandler(enabled = selecting) { selected = emptySet() }
-    fun toggle(id: Long) { selected = if (id in selected) selected - id else selected + id }
+    val haptics = LocalHaptics.current
+    fun toggle(id: Long) { haptics.tick(); selected = if (id in selected) selected - id else selected + id }
     fun open(id: Long) { if (selecting) toggle(id) else onNoteClick(id) }
     fun expand(id: Long) { if (selecting) toggle(id) else expandedId = if (expandedId == id) null else id }
 
@@ -336,9 +350,10 @@ fun NotesScreen(
                         item(key = "label-$label") { SectionLabel(label) }
                         items(group, key = { it.id }) { note ->
                             if (note.id == recent.first().id) {
-                                PlayableNoteCard(note, note.id in selected, playingId, { playingId = it }, ::open, ::toggle)
+                                PlayableNoteCard(note, note.id in selected, playingId, { playingId = it }, ::open, ::toggle, Modifier.animateItem())
                             } else {
                                 NoteSummaryCard(
+                                    modifier = Modifier.animateItem(),
                                     title = noteTitle(note),
                                     meta = noteMeta(note),
                                     preview = note.brief ?: note.summary,
@@ -355,7 +370,7 @@ fun NotesScreen(
                 // Waiting for transcription, in a folding bar right under them
                 if (waiting.isNotEmpty()) {
                     item(key = "waiting") {
-                        NoteSurface {
+                        NoteSurface(Modifier.animateItem()) {
                             NoteListRow(
                                 title = "${waiting.size} waiting for transcription",
                                 meta = waitingHint(rememberScheduleMode()),
@@ -363,8 +378,10 @@ fun NotesScreen(
                                 onClick = { waitingOpen = !waitingOpen },
                                 showDivider = false,
                             ) { ExpandChevron(expanded = waitingOpen) }
-                            if (waitingOpen) {
-                                NoteRows(waiting, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) { manager.transcribeNow(it.id, it.audioPath, it.createdAt) }
+                            AnimatedVisibility(visible = waitingOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                                Column {
+                                    NoteRows(waiting, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) { manager.transcribeNow(it.id, it.audioPath, it.createdAt) }
+                                }
                             }
                         }
                     }
@@ -374,7 +391,7 @@ fun NotesScreen(
                 older.groupBy { olderGroupLabel(it.createdAt) }.forEach { (label, group) ->
                     item(key = "group-$label") { SectionLabel(label) }
                     item(key = "rows-$label") {
-                        NoteSurface { NoteRows(group, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) {} }
+                        NoteSurface(Modifier.animateItem()) { NoteRows(group, transcriptions, selected, expandedId, playingId, { playingId = it }, ::open, ::expand, ::toggle) {} }
                     }
                 }
             } else {
@@ -382,6 +399,7 @@ fun NotesScreen(
                 item { SectionLabel("${matching.size} notes") }
                 items(matching, key = { it.id }) { note ->
                     NoteSummaryCard(
+                        modifier = Modifier.animateItem(),
                         title = noteTitle(note),
                         meta = noteMeta(note),
                         preview = note.brief ?: note.summary, // only the short text here, the transcript and abstract are for the opened note

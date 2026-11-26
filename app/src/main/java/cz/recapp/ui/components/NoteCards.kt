@@ -3,6 +3,18 @@ package cz.recapp.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
@@ -29,6 +41,7 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cz.recapp.ui.haptics.LocalHaptics
+import cz.recapp.ui.haptics.rememberPressSpring
 import cz.recapp.ui.theme.RecappIcons
 
 private val CardShape = RoundedCornerShape(24.dp)
@@ -53,12 +68,25 @@ fun NoteSurface(
     selected: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val clickable = if (onClick != null) Modifier.clip(CardShape).combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier
+    val press = rememberPressSpring(0.97f)
+    val haptics = LocalHaptics.current
+    val clickable = if (onClick != null) {
+        Modifier.then(press.modifier).clip(CardShape).combinedClickable(
+            interactionSource = press.interactionSource,
+            indication = LocalIndication.current,
+            onClick = onClick,
+            onLongClick = onLongClick?.let { longClick -> { haptics.heavy(); longClick() } },
+        )
+    } else Modifier
+    val color by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer, label = "noteColor")
+    val borderColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0f), label = "noteBorder")
     Surface(
         modifier = modifier.fillMaxWidth().then(clickable),
         shape = CardShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        color = color,
+        border = if (borderColor.alpha > 0f) BorderStroke(2.dp, borderColor) else null,
     ) { Column(content = content) }
 }
 
@@ -117,8 +145,9 @@ fun NoteSummaryCard(
     keyPoints: List<String> = emptyList(),
     onLongClick: (() -> Unit)? = null,
     selected: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    NoteSurface(onClick = onClick, onLongClick = onLongClick, selected = selected) {
+    NoteSurface(modifier, onClick = onClick, onLongClick = onLongClick, selected = selected) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
@@ -145,8 +174,9 @@ fun NoteCard(
     selected: Boolean = false,
     isPlaying: Boolean = false,
     progress: Float = 0f, // playhead of the waveform, 0 to 1
+    modifier: Modifier = Modifier,
 ) {
-    NoteSurface(onClick = onClick, onLongClick = onLongClick, selected = selected) {
+    NoteSurface(modifier, onClick = onClick, onLongClick = onLongClick, selected = selected) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
@@ -167,28 +197,41 @@ fun NoteCard(
 /** Round button (48dp by default) with a play / pause triangle, used by the cards and the note detail. */
 @Composable
 fun PlayButton(isPlaying: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    val press = rememberPressSpring(0.88f)
     FilledIconButton(
         onClick = onClick,
-        modifier = modifier.size(size),
+        modifier = modifier.size(size).then(press.modifier),
+        interactionSource = press.interactionSource,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
     ) {
-        Icon(
-            if (isPlaying) RecappIcons.Pause else RecappIcons.Play,
-            contentDescription = if (isPlaying) "Pause" else "Play audio",
-            modifier = Modifier.size(size / 2),
-        )
+        AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+                (fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.6f)) togetherWith
+                    (fadeOut(tween(90)) + scaleOut(tween(90), targetScale = 0.6f))
+            },
+            label = "playPause",
+        ) { playing ->
+            Icon(
+                if (playing) RecappIcons.Pause else RecappIcons.Play,
+                contentDescription = if (playing) "Pause" else "Play audio",
+                modifier = Modifier.size(size / 2),
+            )
+        }
     }
 }
 
 /** Borderless 44dp icon button for the actions of a card. */
 @Composable
 fun TonalActionButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+    val press = rememberPressSpring(0.85f)
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(44.dp).then(press.modifier),
+        interactionSource = press.interactionSource,
         colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
         Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(22.dp))
@@ -209,13 +252,23 @@ fun NoteListRow(
     dimmed: Boolean = false, // a note with no speech in it
     trailing: @Composable () -> Unit,
 ) {
+    val press = rememberPressSpring(0.985f)
+    val haptics = LocalHaptics.current
+    val background by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f), label = "rowColor")
     if (showDivider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     Row(
         Modifier
             .fillMaxWidth()
             .height(height)
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .then(press.modifier)
+            .background(background)
+            .combinedClickable(
+                interactionSource = press.interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick?.let { longClick -> { haptics.heavy(); longClick() } },
+            )
             .padding(start = 16.dp, end = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -239,9 +292,11 @@ fun NoteListRow(
 /** Outlined round button with a bolt: "transcribe this note now". */
 @Composable
 fun TranscribeNowButton(onClick: () -> Unit) {
+    val press = rememberPressSpring(0.85f)
     OutlinedIconButton(
         onClick = onClick,
-        modifier = Modifier.size(44.dp),
+        modifier = Modifier.size(44.dp).then(press.modifier),
+        interactionSource = press.interactionSource,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = IconButtonDefaults.outlinedIconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
@@ -262,9 +317,10 @@ fun TranscribingIndicator(progress: Float?) {
 /** Decorative chevron at the end of a collapsed row. */
 @Composable
 fun ExpandChevron(expanded: Boolean = false) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium), label = "chevron")
     Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Icon(
-            RecappIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(22.dp).rotate(if (expanded) 180f else 0f),
+            RecappIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(22.dp).rotate(rotation),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import cz.recapp.ui.haptics.LocalHaptics
 
 /** All the options of a setting shown at once as radio buttons; the whole row is tappable. */
 @Composable
@@ -28,13 +29,17 @@ fun RadioOptionGroup(
     titleSuffix: @Composable (Int) -> Unit = {}, // shown right after the option label, e.g. a checkmark
     trailing: @Composable (Int) -> Unit = {}, // shown at the far right of the row, e.g. a button
 ) {
+    val haptics = LocalHaptics.current
     Column(modifier.selectableGroup()) {
         options.forEachIndexed { index, label ->
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .selectable(selected = index == selectedIndex, enabled = enabled, onClick = { onSelect(index) }, role = Role.RadioButton)
+                    .selectable(selected = index == selectedIndex, enabled = enabled, onClick = {
+                        if (index != selectedIndex) haptics.tick()
+                        onSelect(index)
+                    }, role = Role.RadioButton)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

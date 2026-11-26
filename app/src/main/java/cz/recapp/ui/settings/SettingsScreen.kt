@@ -35,6 +35,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun readTouchFeedback(context: Context) =
+    android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
+
 @Composable
 fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick: () -> Unit = {}, onLicensesClick: () -> Unit = {}) {
     val context = LocalContext.current
@@ -44,8 +47,19 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var model by rememberSaveable { mutableStateOf(LocalModel.fromId(prefs.getString("model_id", null))) }
     val states = downloader.states.collectAsState().value
     val state = states.getValue(model)
+    // Android's own "Touch feedback" switch; when it is off the app has no haptics to offer, so the setting is hidden
+    var systemTouchFeedback by remember { mutableStateOf(readTouchFeedback(context)) }
+    DisposableEffect(context) {
+        val uri = android.provider.Settings.System.getUriFor(android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED)
+        val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { systemTouchFeedback = readTouchFeedback(context) }
+        }
+        context.contentResolver.registerContentObserver(uri, false, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
     var toDelete by remember { mutableStateOf<LocalModel?>(null) }
     var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
+    var haptics by rememberSaveable { mutableStateOf(prefs.getBoolean("haptics", true)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
 
@@ -198,6 +212,20 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
         if (state != ModelState.Ready) {
             Spacer(Modifier.height(24.dp))
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
+        }
+        if (systemTouchFeedback) {
+        Spacer(Modifier.height(24.dp))
+        SectionLabel("FEEL", startPadding = 0.dp)
+        SwitchRow(
+            label = "Haptic feedback",
+            checked = haptics,
+            onCheckedChange = { haptics = it; prefs.edit().putBoolean("haptics", it).apply() },
+        )
+        Text(
+            "Subtle vibrations as buttons move. Turned off while recording.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         }
         Spacer(Modifier.height(24.dp))
         HorizontalDivider()
