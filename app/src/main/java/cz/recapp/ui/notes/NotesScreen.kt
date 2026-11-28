@@ -53,6 +53,7 @@ import cz.recapp.ui.components.NoteListRow
 import cz.recapp.ui.components.NoteSummaryCard
 import cz.recapp.ui.components.NoteSurface
 import cz.recapp.ui.components.RecappTopBar
+import cz.recapp.search.SemanticModel
 import cz.recapp.ui.components.SearchField
 import cz.recapp.ui.components.SectionLabel
 import cz.recapp.data.TranscriptionState
@@ -121,9 +122,12 @@ private fun shareNote(context: Context, note: Note, title: String) {
 /** Below this similarity a note is not about the query (the unrelated notes score around 0.1 to 0.25, the related ones from 0.35). */
 private const val MIN_SEMANTIC_SCORE = 0.3f
 
+/** The search shows at least this many notes, the closest in meaning fill up when fewer pass [MIN_SEMANTIC_SCORE]. */
+private const val MIN_RESULTS = 3
+
 /** Notes that contain the words of the query come first, then the ones close in meaning, best first. */
-private fun rankedMatches(notes: List<Note>, query: String, scores: Map<Long, Float>): List<Note> =
-    notes.mapNotNull { note ->
+private fun rankedMatches(notes: List<Note>, query: String, scores: Map<Long, Float>): List<Note> {
+    val ranked = notes.mapNotNull { note ->
         val score = scores[note.id]
         when {
             note.matches(query) -> note to 1f + (score ?: 0f)
@@ -131,6 +135,12 @@ private fun rankedMatches(notes: List<Note>, query: String, scores: Map<Long, Fl
             else -> null
         }
     }.sortedByDescending { it.second }.map { it.first }
+    if (ranked.size >= MIN_RESULTS) return ranked
+    val shown = ranked.map { it.id }.toSet()
+    val fill = notes.filter { it.id !in shown && it.transcript != null && !it.noSpeech && scores[it.id] != null }
+        .sortedByDescending { scores[it.id] }.take(MIN_RESULTS - ranked.size)
+    return ranked + fill
+}
 
 private fun noteTitle(note: Note) = note.title ?: if (note.noSpeech) "No speech detected" else "Voice memo"
 
@@ -269,8 +279,6 @@ fun NotesScreen(
     fun open(id: Long) { if (selecting) toggle(id) else onNoteClick(id) }
     fun expand(id: Long) { if (selecting) toggle(id) else expandedId = if (expandedId == id) null else id }
 
-    LaunchedEffect(searching) { if (searching) searchFocus.requestFocus() }
-
     // The model loads as soon as the search bar opens. Until then (or when the search model is not on the device)
     // the plain text search answers, then the results switch over to the ones ranked by meaning.
     val semanticReady by semantic.ready.collectAsState()
@@ -335,6 +343,7 @@ fun NotesScreen(
                         placeholder = stringResource(R.string.search_notes),
                         onClose = { searching = false; query = "" },
                         focusRequester = searchFocus,
+                        loading = !semanticReady && SemanticModel.isInstalled(app), // the model is being loaded
                     )
                 }
             }
