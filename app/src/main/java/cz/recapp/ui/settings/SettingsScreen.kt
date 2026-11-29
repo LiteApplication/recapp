@@ -9,6 +9,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -62,6 +65,16 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var haptics by rememberSaveable { mutableStateOf(prefs.getBoolean("haptics", true)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
+
+    // Whether Android's battery optimisation is already off for this app; re-read when coming back from its settings screen
+    fun readUnrestricted() = context.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    var unrestricted by remember { mutableStateOf(readUnrestricted()) }
+    DisposableEffect(context) {
+        val owner = context.findActivity() as? LifecycleOwner
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) unrestricted = readUnrestricted() }
+        owner?.lifecycle?.addObserver(observer)
+        onDispose { owner?.lifecycle?.removeObserver(observer) }
+    }
 
     toDelete?.let { m ->
         ConfirmDialog(
@@ -209,6 +222,25 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
                 (context.applicationContext as RecappApp).scheduler.schedule(replace = true)
             },
         )
+        // Charging at night is reliable as is; the other choices run when the phone may be on battery, where Android can hold them back
+        if (schedule != 0 && !unrestricted) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Recommended: set Recapp's battery usage to Unrestricted so Android does not stop or delay transcription.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    // Opens Recapp's own "App info" page, where Battery is one tap away
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Open Recapp's app info") }
+        }
         if (state != ModelState.Ready) {
             Spacer(Modifier.height(24.dp))
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)

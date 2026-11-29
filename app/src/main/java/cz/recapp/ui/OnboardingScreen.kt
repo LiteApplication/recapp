@@ -22,7 +22,7 @@ import cz.recapp.ui.components.TranscribeNowButton
 @Composable
 fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    val titles = listOf("Record, then put the phone away", "Written up overnight, on this device", "Two permissions, nothing more", "Search it, then hear it")
+    val titles = listOf("Record, then put the phone away", "Written up overnight, on this device", "One permission, nothing more", "Search it, then hear it")
     val descriptions = listOf("Press Record and turn the screen off. Audio is saved on this device while you speak.", "While the phone charges, a local model turns speech into text and writes a short abstract. Nothing leaves the device.", "No audio is recorded now. Recording starts only when you press Record.", "Search any word across your notes. Tap a line in a transcript to play the audio from that moment.")
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -66,26 +66,12 @@ fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
                     )
                 }
                 2 -> {
-                    val context = androidx.compose.ui.platform.LocalContext.current
                     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
                     PermissionCard(
                         title = "Microphone",
                         description = "Needed to record your voice. It is used only while you press Record, and the audio stays on this device.",
                         action = "Allow microphone",
                         onClick = { launcher.launch(android.Manifest.permission.RECORD_AUDIO) }
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    PermissionCard(
-                        title = "Battery optimisation",
-                        description = "Turn it off for Recapp so the phone does not stop the work overnight. Transcription runs only while the phone is charging and you are not using it.",
-                        action = "Turn off for Recapp",
-                        onClick = { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                    )
-                    Text(
-                        "You can change both at any time in your phone's settings.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 16.dp)
                     )
                 }
                 else -> {
