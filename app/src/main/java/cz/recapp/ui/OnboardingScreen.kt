@@ -11,19 +11,53 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import cz.recapp.RecappApp
+import cz.recapp.data.LocalModel
+import cz.recapp.data.installedFromPlay
+import cz.recapp.ui.components.ConfirmDialog
 import cz.recapp.ui.components.NoteListRow
 import cz.recapp.ui.components.NoteSummaryCard
 import cz.recapp.ui.components.NoteSurface
 import cz.recapp.ui.components.RecappTopBar
 import cz.recapp.ui.components.SectionLabel
 import cz.recapp.ui.components.TranscribeNowButton
+import cz.recapp.ui.settings.findActivity
 
 /** The first-run intro, built from the same top bar, cards and rows as the rest of the app. */
 @Composable
 fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
-    val titles = listOf("Record, then put the phone away", "Written up overnight, on this device", "One permission, nothing more", "Search it, then hear it")
-    val descriptions = listOf("Press Record and turn the screen off. Audio is saved on this device while you speak.", "While the phone charges, a local model turns speech into text and writes a short abstract. Nothing leaves the device.", "No audio is recorded now. Recording starts only when you press Record.", "Search any word across your notes. Tap a line in a transcript to play the audio from that moment.")
+    val context = LocalContext.current
+    val micGranted = { ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED }
+    // Whatever the answer, move on: recording asks again if the permission is still missing
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step++ }
+    var confirmMobileData by rememberSaveable { mutableStateOf(false) }
+    val model = remember { LocalModel.fromId(context.getSharedPreferences("recapp", 0).getString("model_id", null)) }
+
+    // On the Play version the download starts right here, Play does it in the background; otherwise Settings does it
+    fun download() {
+        val app = context.applicationContext as RecappApp
+        if (installedFromPlay(context) && model.playPacks.isNotEmpty()) {
+            app.downloader.startFromPlay(model, context.findActivity())
+            onFinish(false)
+        } else onFinish(true)
+    }
+    if (confirmMobileData) ConfirmDialog(
+        title = "Download on mobile data?",
+        text = "The model (about ${Formatter.formatShortFileSize(context, model.sizeBytes)}) will be downloaded over your mobile data. You can also download it later, over Wi-Fi.",
+        confirmLabel = "Download",
+        onConfirm = { confirmMobileData = false; download() },
+        onDismiss = { confirmMobileData = false },
+    )
+    val titles = listOf("Record, then put the phone away", "Written up overnight, on this device", "Allow the microphone", "Search it, then hear it")
+    val descriptions = listOf("Press Record and turn the screen off. Audio is saved on this device while you speak.", "While the phone charges, a local model turns speech into text and writes a short abstract. Nothing leaves the device.", "Recording starts only when you press Record, and the audio stays on this device.", "Search any word across your notes. Tap a line in a transcript to play the audio from that moment.")
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         RecappTopBar(title = "${step + 1} of 4", actions = {
@@ -65,15 +99,7 @@ fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
                         keyPoints = listOf("Sat 14 Nov, 10:00 · signing at the notary", "Mon 16 Nov · revised deed arrives"),
                     )
                 }
-                2 -> {
-                    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
-                    PermissionCard(
-                        title = "Microphone",
-                        description = "Needed to record your voice. It is used only while you press Record, and the audio stays on this device.",
-                        action = "Allow microphone",
-                        onClick = { launcher.launch(android.Manifest.permission.RECORD_AUDIO) }
-                    )
-                }
+                2 -> Unit
                 else -> {
                     SectionLabel("IN A TRANSCRIPT", startPadding = 0.dp)
                     Spacer(Modifier.height(8.dp))
@@ -91,28 +117,21 @@ fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
                 repeat(4) { Box(Modifier.weight(1f).height(4.dp).background(if (it == step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp))) }
             }
             if (step == 3) {
-                Button(onClick = { onFinish(true) }, modifier = Modifier.fillMaxWidth()) { Text("Download the model") }
+                Button(
+                    onClick = {
+                        val metered = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+                        if (metered && installedFromPlay(context)) confirmMobileData = true else download()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Download the model") }
                 OutlinedButton(onClick = { onFinish(false) }, modifier = Modifier.fillMaxWidth()) { Text("Not now", style = MaterialTheme.typography.bodyLarge) }
             } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (step > 0) OutlinedButton(onClick = { step-- }) { Text("Back", style = MaterialTheme.typography.bodyLarge) }
-                Button(onClick = { step++ }, modifier = Modifier.weight(1f)) { Text("Next") }
+                if (step == 2 && !micGranted()) {
+                    Button(onClick = { micLauncher.launch(android.Manifest.permission.RECORD_AUDIO) }, modifier = Modifier.weight(1f)) { Text("Allow microphone") }
+                } else Button(onClick = { step++ }, modifier = Modifier.weight(1f)) { Text("Next") }
             }
             Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun PermissionCard(title: String, description: String, action: String, onClick: () -> Unit) {
-    NoteSurface {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(6.dp))
-            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-                Text(action, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            }
         }
     }
 }

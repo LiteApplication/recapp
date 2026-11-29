@@ -28,6 +28,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** True when the app was installed by Google Play, the only case where the model can come from Play. */
+fun installedFromPlay(context: Context): Boolean =
+    runCatching { context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == "com.android.vending" }.getOrDefault(false)
+
 /** The on-device models the user can choose from (public LiteRT-LM builds from litert-community). */
 enum class LocalModel(
     val id: String,

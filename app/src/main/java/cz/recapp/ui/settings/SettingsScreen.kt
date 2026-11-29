@@ -22,6 +22,7 @@ import android.text.format.Formatter
 import cz.recapp.RecappApp
 import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
+import cz.recapp.data.installedFromPlay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
@@ -32,7 +33,7 @@ import cz.recapp.ui.components.SectionLabel
 import cz.recapp.ui.components.SwitchRow
 import cz.recapp.ui.debug.DebugToolsButton
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
@@ -192,7 +193,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             }
         }
         // Optional second source, so the model can come from Google Play instead of Hugging Face
-        if (model.playPacks.isNotEmpty() && state !is ModelState.Downloading) {
+        if (model.playPacks.isNotEmpty() && state !is ModelState.Downloading && installedFromPlay(context)) {
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { downloader.startFromPlay(model, context.findActivity()) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Download from Google Play")

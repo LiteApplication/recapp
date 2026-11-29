@@ -105,7 +105,7 @@ fun RecordContent(
     }
     MainScreen(
         topBar = {
-            RecappTopBar(title = stringResource(R.string.app_name)) {
+            RecappTopBar(title = stringResource(R.string.app_name), wordmark = true) {
                 // Always transcribing right away, so there is nothing to choose
                 if (!state.transcribeImmediately) StatusChip(
                     text = stringResource(if (state.transcribeNow) R.string.transcribe_now else R.string.transcribes_tonight),

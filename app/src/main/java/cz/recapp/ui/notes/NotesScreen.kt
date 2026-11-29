@@ -9,6 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -296,6 +299,9 @@ fun NotesScreen(
     val transcribed = notes.filter { it.transcript != null }.sortedByDescending { it.createdAt }
     val waiting = notes.filter { it.transcript == null }.sortedByDescending { it.createdAt }
 
+    // One line picked each time the screen is opened
+    val emptyMessage = androidx.compose.ui.res.stringArrayResource(R.array.empty_notes_messages).let { remember { it.random() } }
+
     MainScreen(
         topBar = {
             if (selecting) {
@@ -330,7 +336,14 @@ fun NotesScreen(
             }
         },
     ) {
-        LazyColumn(
+        if (notes.isEmpty() && !searching) Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp), contentAlignment = Alignment.Center) {
+            Text(
+                emptyMessage,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        } else LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

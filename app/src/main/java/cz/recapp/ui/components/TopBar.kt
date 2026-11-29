@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import cz.recapp.R
 import androidx.compose.ui.unit.dp
 
 /** Top bar of the main screens. [large] is the taller bar with the bigger headline used by Notes. */
@@ -24,6 +26,7 @@ fun RecappTopBar(
     title: String,
     modifier: Modifier = Modifier,
     large: Boolean = false,
+    wordmark: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     Row(
@@ -35,7 +38,12 @@ fun RecappTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
+        if (wordmark) Icon(
+            painter = painterResource(R.drawable.ic_wordmark),
+            contentDescription = title,
+            modifier = Modifier.height(26.dp),
+            tint = MaterialTheme.colorScheme.onSurface,
+        ) else Text(
             text = title,
             style = if (large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,

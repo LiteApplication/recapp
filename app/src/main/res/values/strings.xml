@@ -9,6 +9,12 @@
     <string name="stop_recording">Stop recording</string>
     <string name="start_recording">Start recording</string>
     <string name="search_notes">Search notes</string>
+    <string-array name="empty_notes_messages">
+        <item>This is a blank canvas for your thoughts</item>
+        <item>Can\'t wait to see what you will write here…</item>
+        <item>I always forget what my doctor said</item>
+        <item>Your notes will appear here when you record them</item>
+    </string-array>
     <string name="earlier">EARLIER</string>
     <string name="voice_memo">Voice memo</string>
     <string name="recording_channel">Recording</string>
