@@ -7,4 +7,5 @@
     <include domain="file" path="transcripts/"/>
     <include domain="file" path="analysis/"/>
     <include domain="file" path="titles/"/>
+    <include domain="file" path="durations/"/>
 </full-backup-content>

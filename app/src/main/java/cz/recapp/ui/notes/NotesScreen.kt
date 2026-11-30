@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.AlertDialog
@@ -96,7 +97,7 @@ private fun noteMeta(note: Note, transcription: TranscriptionState? = null, sche
     }
     val parts = mutableListOf(day)
     if (days <= 0) parts += SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.createdAt))
-    parts += formatDuration(note.durationSeconds)
+    if (note.hasAudio || note.durationSeconds > 0) parts += formatDuration(note.durationSeconds)
     if (note.noSpeech) parts += "No speech"
     if (note.transcript == null) when (transcription) {
         is TranscriptionState.Running -> null // the bolt turns into a progress circle instead
@@ -187,7 +188,7 @@ private fun PlayableNoteCard(
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
-    val player = rememberAudioPlayer(note.audioPath)
+    val player = rememberAudioPlayer(note.audioPath, enabled = note.hasAudio)
     LaunchedEffect(player.isPlaying) { if (player.isPlaying) setPlayingId(note.id) }
     LaunchedEffect(playingId) { if (playingId != note.id && player.isPlaying) player.togglePlayPause() }
     NoteCard(
@@ -202,6 +203,7 @@ private fun PlayableNoteCard(
         selected = selected,
         progress = if (player.durationSeconds > 0f) player.positionSeconds / player.durationSeconds else 0f,
         isPlaying = player.isPlaying,
+        hasAudio = note.hasAudio,
         onPlay = player::togglePlayPause,
         onShowTranscript = { open(note.id) },
         onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
@@ -270,6 +272,7 @@ fun NotesScreen(
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var waitingOpen by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDeleteAudio by remember { mutableStateOf(false) }
     var expandedId by rememberSaveable { mutableStateOf<Long?>(null) }
     var playingId by remember { mutableStateOf<Long?>(null) } // only one note plays at a time
     val selecting = selected.isNotEmpty()
@@ -308,6 +311,10 @@ fun NotesScreen(
                 RecappTopBar(title = "${selected.size} selected", large = true) {
                     IconButton(onClick = { selected = emptySet() }) {
                         Icon(RecappIcons.Close, contentDescription = "Cancel selection")
+                    }
+                    // Only transcribed notes that still have their audio can lose just the audio
+                    if (notes.any { it.id in selected && it.hasAudio && it.transcript != null }) IconButton(onClick = { confirmDeleteAudio = true }) {
+                        Icon(Icons.Outlined.MusicOff, contentDescription = "Delete audio, keep text")
                     }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Delete selected")
@@ -443,6 +450,23 @@ fun NotesScreen(
                 }
             }
         }
+    }
+
+    if (confirmDeleteAudio) {
+        val count = notes.count { it.id in selected && it.hasAudio && it.transcript != null }
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAudio = false },
+            title = { Text("Delete the audio of $count ${if (count == 1) "note" else "notes"}?") },
+            text = { Text("The text stays, but the recording is removed from this device and can't be played or recovered. Notes still waiting for transcription keep their audio.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.deleteAudio(selected)
+                    selected = emptySet()
+                    confirmDeleteAudio = false
+                }) { Text("Delete audio") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteAudio = false }) { Text("Cancel") } },
+        )
     }
 
     if (confirmDelete) {

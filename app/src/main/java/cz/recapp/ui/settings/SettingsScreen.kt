@@ -64,6 +64,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var toDelete by remember { mutableStateOf<LocalModel?>(null) }
     var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
     var haptics by rememberSaveable { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var smartDates by rememberSaveable { mutableStateOf(prefs.getBoolean("smart_dates", true)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
 
@@ -246,6 +247,24 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             Spacer(Modifier.height(24.dp))
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.height(24.dp))
+        SectionLabel("THINGS TO REMEMBER", startPadding = 0.dp)
+        SwitchRow(
+            label = "Smart date recognition",
+            checked = smartDates,
+            onCheckedChange = { smartDates = it; prefs.edit().putBoolean("smart_dates", it).apply() },
+        )
+        Text(
+            "Works out exact dates from phrases like \"next Friday\" or \"in three days\". Applies to notes transcribed from now on.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "The model can, and probably will, make mistakes. Always check the dates and times before relying on them.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (systemTouchFeedback) {
         Spacer(Modifier.height(24.dp))
         SectionLabel("FEEL", startPadding = 0.dp)

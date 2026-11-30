@@ -34,7 +34,7 @@ sealed interface TranscriptionState {
  * and it takes about 2 s on the GPU.
  */
 class TranscriptionManager(
-    context: Context,
+    private val context: Context,
     private val store: RecordingStore,
     private val engines: ModelEngine,
     private val semantic: cz.recapp.search.SemanticSearch? = null,
@@ -107,7 +107,7 @@ class TranscriptionManager(
             var analysis: NoteAnalysis? = null
             if (text.isNotBlank()) {
                 try {
-                    analysis = summarizer.analyse(text, recordedAt) { step ->
+                    analysis = summarizer.analyse(text, recordedAt, context.getSharedPreferences("recapp", 0).getBoolean("smart_dates", true)) { step ->
                         set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
                     }
                     store.saveAnalysis(noteId, analysis)
@@ -120,6 +120,7 @@ class TranscriptionManager(
             store.saveTranscript(noteId, text.ifBlank { NO_SPEECH })
             store.clearChunks(noteId)
             if (text.isNotBlank()) {
+                TranscriptionNotifications.notifyDone(context, noteId, store.titles.value[noteId] ?: analysis?.title ?: "Voice memo")
                 try {
                     semantic?.indexNote(noteId, store.titles.value[noteId] ?: analysis?.title, analysis?.let { it.abstract ?: it.brief }, text)
                 } catch (e: CancellationException) {

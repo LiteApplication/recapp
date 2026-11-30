@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -122,13 +125,24 @@ private fun NotePreview(text: String) {
 
 /** Short lines with a dot, used for the things to remember. */
 @Composable
-fun BulletList(lines: List<String>) {
+fun BulletList(lines: List<String>, onLineClick: ((Int) -> Unit)? = null, clickableLines: Int = lines.size) {
     if (lines.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        lines.forEach { line ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        lines.forEachIndexed { index, line ->
+            val clickable = onLineClick != null && index < clickableLines
+            Row(
+                Modifier.fillMaxWidth().let { if (clickable) it.clickable { onLineClick?.invoke(index) }.padding(vertical = 6.dp) else it },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                if (clickable) Icon(
+                    Icons.Outlined.Event,
+                    contentDescription = "Add to calendar",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -174,6 +188,7 @@ fun NoteCard(
     selected: Boolean = false,
     isPlaying: Boolean = false,
     progress: Float = 0f, // playhead of the waveform, 0 to 1
+    hasAudio: Boolean = true, // false when only the text is left, then there is no waveform and no play button
     modifier: Modifier = Modifier,
 ) {
     NoteSurface(modifier, onClick = onClick, onLongClick = onLongClick, selected = selected) {
@@ -181,9 +196,9 @@ fun NoteCard(
             NoteHeader(title, meta, unread)
             if (!preview.isNullOrBlank()) NotePreview(preview)
             BulletList(keyPoints)
-            NoteWaveform(audioPath, Modifier.padding(top = 4.dp), progress = progress)
+            if (hasAudio) NoteWaveform(audioPath, Modifier.padding(top = 4.dp), progress = progress)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                PlayButton(isPlaying = isPlaying, onClick = onPlay)
+                if (hasAudio) PlayButton(isPlaying = isPlaying, onClick = onPlay) else Spacer(Modifier)
                 Row {
                     TonalActionButton(RecappIcons.Transcript, "Show transcript", onShowTranscript)
                     TonalActionButton(RecappIcons.Copy, "Copy text", onCopy)

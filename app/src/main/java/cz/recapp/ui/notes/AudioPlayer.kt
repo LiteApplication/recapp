@@ -72,10 +72,11 @@ class AudioPlayerState(private val player: ExoPlayer) {
 }
 
 @Composable
-fun rememberAudioPlayer(audioPath: String): AudioPlayerState {
+fun rememberAudioPlayer(audioPath: String, enabled: Boolean = true): AudioPlayerState {
     val context = LocalContext.current
-    val state = remember(audioPath) {
+    val state = remember(audioPath, enabled) {
         val player = ExoPlayer.Builder(context).build().apply {
+            if (!enabled) return@apply // the audio of the note was deleted, nothing to play
             val uri = if (audioPath.isBlank()) {
                 //play temporary test file
                 Uri.parse("android.resource://${context.packageName}/${R.raw.test_note}")

@@ -65,7 +65,7 @@ private fun NavScope.exit(pop: Boolean): ExitTransition {
 }
 
 @Composable
-fun RecappApp() {
+fun RecappApp(openNotes: Boolean = false, onOpenNotesHandled: () -> Unit = {}) {
     val navController = rememberNavController()
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -76,6 +76,18 @@ fun RecappApp() {
         Haptics.create(app, { preferences.getBoolean("haptics", true) }, { app.recorder.state.value.isRecording })
     }
     val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
+    // A tap on the "transcription done" notification; the first-run intro is not interrupted
+    androidx.compose.runtime.LaunchedEffect(openNotes) {
+        if (openNotes) {
+            if (navController.currentDestination?.route != "onboarding") {
+                navController.navigate("notes") {
+                    popUpTo("record") { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            onOpenNotesHandled()
+        }
+    }
     val tabIndex = when (currentRoute) { "record" -> 0; "notes" -> 1; else -> -1 }
     CompositionLocalProvider(LocalHaptics provides haptics) {
     Box(Modifier.fillMaxSize()) {

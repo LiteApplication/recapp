@@ -45,7 +45,7 @@ fun NoteDetailScreen(
     val waitText = waitingLabel(rememberScheduleMode())
     val dateLabel = formatNoteDate(note.createdAt)
 
-    val player = rememberAudioPlayer(audioPath = note.audioPath) // empty path = the temporary test file of the demo notes
+    val player = rememberAudioPlayer(audioPath = note.audioPath, enabled = note.hasAudio) // empty path = the temporary test file of the demo notes
     val currentSecond = player.positionSeconds.toInt()
 
     Column(
@@ -140,7 +140,13 @@ fun NoteDetailScreen(
                     Spacer(Modifier.height(32.dp))
                     Text("THINGS TO REMEMBER", style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.height(12.dp))
-                    BulletList(lines)
+                    val context = LocalContext.current
+                    // The reminders (not the plain text the model gave instead) open the calendar with a new event
+                    BulletList(
+                        lines,
+                        onLineClick = { index -> note.reminders.getOrNull(index)?.let { addToCalendar(context, it, note.createdAt) } },
+                        clickableLines = note.reminders.size,
+                    )
                 }
 
                 Spacer(Modifier.height(32.dp))
@@ -174,9 +180,11 @@ fun NoteDetailScreen(
                             linkInteractionListener = { player.playFrom(startSec) }
                         )
                         
-                        pushLink(link)
-                        append("▶ ")
-                        pop()
+                        if (note.hasAudio) {
+                            pushLink(link)
+                            append("▶ ")
+                            pop()
+                        }
                         
                         lastEnd = matchResult.range.last + 1
                     }
@@ -192,7 +200,7 @@ fun NoteDetailScreen(
             }
         }
 
-        if (!waiting) {
+        if (!waiting && note.hasAudio) {
             HorizontalDivider()
 
             Column(

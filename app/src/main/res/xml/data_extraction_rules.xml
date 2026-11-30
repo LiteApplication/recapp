@@ -9,11 +9,13 @@
         <include domain="file" path="transcripts/"/>
         <include domain="file" path="analysis/"/>
         <include domain="file" path="titles/"/>
+        <include domain="file" path="durations/"/>
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="recordings/"/>
         <include domain="file" path="transcripts/"/>
         <include domain="file" path="analysis/"/>
         <include domain="file" path="titles/"/>
+        <include domain="file" path="durations/"/>
     </device-transfer>
 </data-extraction-rules>

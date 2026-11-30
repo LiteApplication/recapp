@@ -32,6 +32,7 @@ fun rememberAllNotes(): List<Note> {
                 brief = analysis?.brief ?: note.brief,
                 unread = note.id in unread,
                 reminders = analysis?.reminders ?: note.reminders,
+                remindersText = analysis?.remindersText ?: note.remindersText,
             )
         }
     }

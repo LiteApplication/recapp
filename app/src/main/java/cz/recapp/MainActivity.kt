@@ -65,13 +65,19 @@ import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
+    /** Set when a notification asked for the notes page, cleared once the navigation has happened. */
+    private var openNotes by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) importSharedAudio(intent)
+        if (savedInstanceState == null) {
+            importSharedAudio(intent)
+            readOpenNotes(intent)
+        }
         setContent {
             RecappTheme {
-                RecappApp()
+                RecappApp(openNotes = openNotes, onOpenNotesHandled = { openNotes = false })
             }
         }
     }
@@ -79,6 +85,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         importSharedAudio(intent)
+        readOpenNotes(intent)
+    }
+
+    private fun readOpenNotes(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_NOTES, false) == true) {
+            openNotes = true
+            intent.removeExtra(EXTRA_OPEN_NOTES) // not again after a rotation
+        }
+    }
+
+    companion object {
+        /** Put on the intent of the "transcription done" notification, to land on the notes page. */
+        const val EXTRA_OPEN_NOTES = "cz.recapp.extra.OPEN_NOTES"
     }
 
     /** Turns audio shared from another app into notes, transcription is then scheduled like for a recording. */

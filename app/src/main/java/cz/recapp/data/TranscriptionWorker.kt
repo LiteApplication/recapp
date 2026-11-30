@@ -17,6 +17,9 @@ import cz.recapp.R
 import cz.recapp.RecappApp
 import cz.recapp.TAG
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Wakes the app up in the background (see [TranscriptionScheduler] for when) and transcribes the waiting notes.
@@ -33,9 +36,27 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         if (store.pendingNotes().isEmpty()) return Result.success()
         Log.i(TAG, "Background transcription started, ${store.pendingNotes().size} note(s) waiting")
         // Android 12+ only lets some jobs (the expedited ones) become a foreground service from the background
-        tryForeground("Transcribing notes")
+        var label = "Transcribing notes"
+        tryForeground(label)
         try {
-            manager.transcribePending { n, total -> tryForeground(if (total > 1) "Transcribing note $n of $total" else "Transcribing a note") }
+            coroutineScope {
+                // The bar follows the chunks of the note being transcribed, but is redrawn once a second at most
+                val progress = launch {
+                    manager.states.collect { states ->
+                        val running = states.values.filterIsInstance<TranscriptionState.Running>().firstOrNull()
+                        if (running != null && running.total > 0) tryForeground(label, running.done, running.total)
+                        delay(1000)
+                    }
+                }
+                try {
+                    manager.transcribePending { n, total ->
+                        label = if (total > 1) "Transcribing note $n of $total" else "Transcribing a note"
+                        tryForeground(label)
+                    }
+                } finally {
+                    progress.cancel()
+                }
+            }
         } catch (e: CancellationException) {
             Log.i(TAG, "Background transcription stopped, it continues at the next chunk")
             throw e
@@ -46,9 +67,9 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
 
     override suspend fun getForegroundInfo(): ForegroundInfo = info("Transcribing notes")
 
-    private suspend fun tryForeground(text: String) {
+    private suspend fun tryForeground(text: String, done: Int = 0, total: Int = 0) {
         try {
-            setForeground(info(text))
+            setForeground(info(text, done, total))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -56,7 +77,8 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         }
     }
 
-    private fun info(text: String): ForegroundInfo {
+    /** A bar that fills as [done] of [total] steps pass, or just moves while [total] is not known yet. */
+    private fun info(text: String, done: Int = 0, total: Int = 0): ForegroundInfo {
         val nm = applicationContext.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Transcription", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
@@ -69,7 +91,7 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
             .setContentText("On this device, nothing leaves the phone")
             .setContentIntent(open)
             .setOngoing(true)
-            .setProgress(0, 0, true)
+            .setProgress(total, done, total == 0)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .build()
         return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
