@@ -44,13 +44,12 @@ class Summarizer(private val engines: ModelEngine) {
         private const val PART_PROMPT = "Summarize this part of a longer voice recording transcript in 2 or 3 plain sentences, " +
             "keeping names, numbers, dates and times. Write it in the same language as the transcript. Only output the summary.\n\nTranscript:\n"
         private const val REMINDERS_TRIES = 3
-        /** The plain way, used when smart dates are switched off: the model reads the dates off a calendar and writes ISO dates. */
-        private const val SIMPLE_REMINDERS_PROMPT = "From the following voice recording transcript, extract the things to remember that have " +
-            "a date or a time: appointments, meetings, deadlines, events, things to do by a certain moment. " +
-            "Resolve relative dates (tomorrow, Monday, this Friday, next week) with the calendar given below. " +
-            "Answer with ONLY a JSON array, no other text. Each item is " +
-            "{\"what\": \"short description in the language of the transcript\", \"date\": \"YYYY-MM-DD\" or null, \"time\": \"HH:mm\" in 24 hour format or null}. " +
-            "Leave out items that have neither a date nor a time. Answer [] if there is nothing.\n\n"
+        /** Smart dates off: the model only lists what to remember, any date stays in the words it was said in. */
+        private const val SIMPLE_REMINDERS_PROMPT = "From the following voice recording transcript, list the important dates and the things to remember: " +
+            "appointments, meetings, deadlines, events, things to do by a certain moment. " +
+            "Write each one on its own line starting with \"- \", short, in the language of the transcript, with the date or time " +
+            "as it was said (for example \"- Dentist, tomorrow at 3 pm\"). Do not work out calendar dates. " +
+            "Answer with ONLY the list, or the single word None if there is nothing.\n\n"
         private const val REMINDERS_PROMPT = "From the following voice recording transcript, extract the things to remember that have " +
             "a date or a time: appointments, meetings, deadlines, events, things to do by a certain moment. " +
             "You are told when the recording was made. Do not work out calendar dates yourself. Each item has \"what\" " +
@@ -98,7 +97,7 @@ class Summarizer(private val engines: ModelEngine) {
             val reminders = pass("reminders") {
                 if (transcript.length < REMINDERS_MIN_CHARS) RemindersResult(emptyList(), null)
                 else if (smartDates) extractReminders(engine, transcript, recordedAt)
-                else extractSimpleReminders(engine, transcript, recordedAt)
+                else extractSimpleReminders(engine, transcript)
             } ?: RemindersResult(emptyList(), null)
             onStep(4)
 
@@ -126,38 +125,14 @@ class Summarizer(private val engines: ModelEngine) {
         return text
     }
 
-    /**
-     * Without the smart dates: one question per part of the transcript, the model reads the dates off the calendar of the
-     * next two weeks and writes them as ISO dates. Whatever is not valid is dropped, there are no retries.
-     */
-    private suspend fun extractSimpleReminders(engine: com.google.ai.edge.litertlm.Engine, transcript: String, recordedAt: Long): RemindersResult {
-        // Small models are bad at weekday arithmetic, so give them the next two weeks to look the dates up in
-        val dayFormat = java.text.SimpleDateFormat("EEEE yyyy-MM-dd", Locale.ENGLISH)
-        val calendar = (0 until 14).joinToString("\n") { offset ->
-            val day = dayFormat.format(java.util.Date(recordedAt + offset * 24L * 60 * 60 * 1000))
-            val tag = when (offset) {
-                0 -> "today, the day of the recording"
-                1 -> "tomorrow"
-                2 -> "the day after tomorrow"
-                else -> if (offset < 7 - startOfWeekOffset(recordedAt)) "this week" else "next week"
-            }
-            "$day ($tag)"
-        }
-        val found = mutableListOf<Reminder>()
-        for (part in split(transcript)) {
-            val question = SIMPLE_REMINDERS_PROMPT + "Calendar, use it to find the date of a weekday:\n" + calendar + "\n\nTranscript:\n" + part
-            found += RemindersParser.parseSimple(engine.ask(Content.Text(question)))
-        }
-        val reminders = found
-            .distinctBy { Triple(it.what.lowercase(), it.date, it.time) }
-            .sortedWith(compareBy({ it.date ?: "9999" }, { it.time ?: "99:99" }))
-        return RemindersResult(reminders, null)
-    }
-
-    /** Days from the recording to the end of its (Monday to Sunday) week. */
-    private fun startOfWeekOffset(recordedAt: Long): Int {
-        val day = java.util.Calendar.getInstance().apply { timeInMillis = recordedAt }.get(java.util.Calendar.DAY_OF_WEEK)
-        return (day + 5) % 7 // Monday = 0 ... Sunday = 6
+    /** Without the smart dates: the model's list as it is, nothing is parsed, so there are no dates to act on. */
+    private suspend fun extractSimpleReminders(engine: com.google.ai.edge.litertlm.Engine, transcript: String): RemindersResult {
+        val lines = split(transcript).flatMap { part ->
+            engine.ask(Content.Text(SIMPLE_REMINDERS_PROMPT + part)).lines()
+                .map { it.trim().trimStart('-', '*', '•').replace("**", "").trim() }
+                .filter { it.isNotEmpty() && !it.trimEnd('.').equals("none", ignoreCase = true) && !it.startsWith("```") }
+        }.distinctBy { it.lowercase() }
+        return RemindersResult(emptyList(), lines.joinToString("\n").ifBlank { null })
     }
 
     /** The reminders, or when the model kept answering in the wrong format, its answer as plain text. */

@@ -107,7 +107,7 @@ class TranscriptionManager(
             var analysis: NoteAnalysis? = null
             if (text.isNotBlank()) {
                 try {
-                    analysis = summarizer.analyse(text, recordedAt, context.getSharedPreferences("recapp", 0).getBoolean("smart_dates", true)) { step ->
+                    analysis = summarizer.analyse(text, recordedAt, context.getSharedPreferences("recapp", 0).getBoolean("smart_dates", false)) { step ->
                         set(noteId, TranscriptionState.Running(chunks + step, chunks + Summarizer.STEPS))
                     }
                     store.saveAnalysis(noteId, analysis)

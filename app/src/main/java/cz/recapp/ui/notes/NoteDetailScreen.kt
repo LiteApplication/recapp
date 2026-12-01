@@ -32,7 +32,9 @@ import cz.recapp.ui.components.RecappBackTopBar
 @Composable
 fun NoteDetailScreen(
     noteId: Long,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** Shown in a pane next to the list on wide screens: no back bar, the pane draws the background. */
+    embedded: Boolean = false,
 ) {
     val note = rememberAllNotes().firstOrNull { it.id == noteId }
         ?: return
@@ -51,16 +53,17 @@ fun NoteDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(if (embedded) Color.Transparent else MaterialTheme.colorScheme.background)
     ) {
-        RecappBackTopBar(title = stringResource(R.string.notes), onBack = onBack)
+        if (!embedded) RecappBackTopBar(title = stringResource(R.string.notes), onBack = onBack)
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = if (embedded) 32.dp else 16.dp)
         ) {
+            if (embedded) Spacer(Modifier.height(if (cz.recapp.ui.LocalIsShort.current) 16.dp else 32.dp))
             var editing by rememberSaveable(noteId) { mutableStateOf(false) }
             var draft by rememberSaveable(noteId) { mutableStateOf("") }
             val focus = remember { FocusRequester() }
@@ -203,7 +206,7 @@ fun NoteDetailScreen(
         if (!waiting && note.hasAudio) {
             HorizontalDivider()
 
-            Column(
+            if (cz.recapp.ui.LocalIsShort.current) CompactPlayer(player) else Column(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)
@@ -244,5 +247,25 @@ fun NoteDetailScreen(
                 }
             }
         }
+    }
+}
+
+/** The player on one row, for screens with little height (a phone held sideways): the buttons, the slider and the times. */
+@Composable
+private fun CompactPlayer(player: AudioPlayerState) {
+    Row(
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = { player.skipBy(-10f) }) { Icon(Icons.Filled.Replay10, contentDescription = "Back 10 seconds") }
+        PlayButton(isPlaying = player.isPlaying, onClick = { player.togglePlayPause() }, size = 48.dp)
+        IconButton(onClick = { player.skipBy(10f) }) { Icon(Icons.Filled.Forward10, contentDescription = "Forward 10 seconds") }
+        Slider(
+            value = player.positionSeconds,
+            onValueChange = { player.seekTo(it) },
+            valueRange = 0f..player.durationSeconds.coerceAtLeast(1f),
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        Text("${formatNoteTime(player.positionSeconds.toInt())} / ${formatNoteTime(player.durationSeconds.toInt())}", style = MaterialTheme.typography.bodySmall)
     }
 }

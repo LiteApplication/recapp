@@ -104,21 +104,6 @@ internal object RemindersParser {
         return (lines?.joinToString("\n") ?: cleaned).ifBlank { null }
     }
 
-    /** The plain format (ISO "date", "time", no checks of the answer as a whole): keeps the valid items of the first JSON array. */
-    fun parseSimple(answer: String): List<Reminder> {
-        val start = answer.indexOf('[')
-        val end = answer.lastIndexOf(']')
-        if (start < 0 || end < start) return emptyList()
-        val array = try { JSONArray(answer.substring(start, end + 1)) } catch (e: Exception) { return emptyList() }
-        return (0 until array.length()).mapNotNull { i ->
-            val o = array.optJSONObject(i) ?: return@mapNotNull null
-            val what = o.text("what") ?: return@mapNotNull null
-            val date = o.text("date")?.let { d -> runCatching { LocalDate.parse(d).toString() }.getOrNull() }
-            val time = o.text("time")?.let { parseTime(it) }
-            if (date == null && time == null) null else Reminder(what, date, time)
-        }
-    }
-
     fun parseTime(text: String): String? =
         runCatching { LocalTime.parse(text.trim(), TIME_FORMAT).format(OUT_TIME) }.getOrNull()
 

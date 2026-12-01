@@ -9,6 +9,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.key
+import cz.recapp.ui.LocalIsWide
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
@@ -260,13 +269,49 @@ private fun NoteRows(
     }
 }
 
+/** On wide screens the list and the opened note sit side by side, otherwise a tap on a note opens it as a screen. */
 @Composable
 fun NotesScreen(
     onRecordClick: () -> Unit = {},
     onNoteClick: (Long) -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    searchRequested: Boolean = false,
+    onSearchHandled: () -> Unit = {},
+) {
+    if (!LocalIsWide.current) {
+        NotesList(onRecordClick, onNoteClick, onSettingsClick, searchRequested, onSearchHandled)
+        return
+    }
+    var paneId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val shown = rememberAllNotes().firstOrNull { it.id == paneId }
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.widthIn(max = 600.dp).fillMaxWidth(0.5f).fillMaxHeight()) { NotesList(onRecordClick, { paneId = it }, onSettingsClick, searchRequested, onSearchHandled) }
+        Surface(
+            modifier = Modifier.weight(1f).fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = 4.dp, top = 16.dp, end = 16.dp, bottom = 16.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            if (shown != null) {
+                // Keyed, so a different note starts with its own player and editing state
+                key(shown.id) { NoteDetailScreen(noteId = shown.id, onBack = {}, embedded = true) }
+            } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Select a note to read it here", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesList(
+    onRecordClick: () -> Unit,
+    onNoteClick: (Long) -> Unit,
+    onSettingsClick: () -> Unit,
+    searchRequested: Boolean,
+    onSearchHandled: () -> Unit,
 ) {
     var searching by rememberSaveable { mutableStateOf(false) }
+    // Asked from the rail on wide screens
+    LaunchedEffect(searchRequested) { if (searchRequested) { searching = true; onSearchHandled() } }
     var query by rememberSaveable { mutableStateOf("") }
     val searchFocus = remember { FocusRequester() }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
@@ -332,7 +377,7 @@ fun NotesScreen(
         selectedTab = 1,
         onTabSelected = { index -> if (index == 0) onRecordClick() },
         floatingActionButton = {
-            FloatingActionButton(
+            if (!LocalIsWide.current) FloatingActionButton(
                 onClick = { searching = true },
                 shape = RoundedCornerShape(16.dp),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

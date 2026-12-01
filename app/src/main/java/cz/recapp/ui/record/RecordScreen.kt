@@ -36,7 +36,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.recapp.R
 import cz.recapp.RecappApp
 import cz.recapp.TAG
+import cz.recapp.ui.LocalIsShort
+import cz.recapp.ui.LocalIsWide
 import cz.recapp.ui.components.MainScreen
+import androidx.compose.foundation.layout.widthIn
 import cz.recapp.ui.components.RecordButton
 import cz.recapp.ui.theme.RecappTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +106,8 @@ fun RecordContent(
         if (wasRecording && !state.isRecording) haptics.settle()
         wasRecording = state.isRecording
     }
+    val short = LocalIsShort.current // a phone held sideways: tighter, so everything still fits
+    val wide = LocalIsWide.current
     MainScreen(
         topBar = {
             RecappTopBar(title = stringResource(R.string.app_name), wordmark = true) {
@@ -123,7 +128,7 @@ fun RecordContent(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(if (short) 12.dp else if (wide) 44.dp else 36.dp, Alignment.CenterVertically),
         ) {
             Text(
                 text = formatTime(state.seconds),
@@ -131,7 +136,7 @@ fun RecordContent(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Surface(
-                modifier = Modifier.fillMaxWidth().height(96.dp),
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().height(if (short) 64.dp else if (wide) 128.dp else 96.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {

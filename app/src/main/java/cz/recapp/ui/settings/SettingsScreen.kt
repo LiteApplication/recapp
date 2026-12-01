@@ -64,7 +64,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var toDelete by remember { mutableStateOf<LocalModel?>(null) }
     var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
     var haptics by rememberSaveable { mutableStateOf(prefs.getBoolean("haptics", true)) }
-    var smartDates by rememberSaveable { mutableStateOf(prefs.getBoolean("smart_dates", true)) }
+    var smartDates by rememberSaveable { mutableStateOf(prefs.getBoolean("smart_dates", false)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
 
@@ -255,7 +255,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             onCheckedChange = { smartDates = it; prefs.edit().putBoolean("smart_dates", it).apply() },
         )
         Text(
-            "Works out exact dates from phrases like \"next Friday\" or \"in three days\". Applies to notes transcribed from now on.",
+            "Works out exact dates from phrases like \"next Friday\" or \"in three days\" so a reminder can be added to your calendar. When off, the model only lists the things to remember, with their dates as it heard them. Applies to notes transcribed from now on.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
