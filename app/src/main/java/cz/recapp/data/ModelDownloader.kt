@@ -136,6 +136,7 @@ class ModelDownloader(private val context: Context) {
         }
     }
 
+    @Suppress("DEPRECATION") // the replacement does not exist in the Play Asset Delivery library yet
     private fun onPlayState(model: LocalModel, state: AssetPackState, activity: Activity? = null) {
         val all = synchronized(playStates) {
             playStates[state.name()] = state

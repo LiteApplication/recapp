@@ -10,8 +10,13 @@ import android.content.pm.ServiceInfo
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import cz.recapp.MainActivity
 import cz.recapp.R
 import cz.recapp.RecappApp
@@ -27,16 +32,19 @@ import kotlinx.coroutines.launch
  * Android may stop a job at any time, e.g. when the charger is unplugged or after its time limit, and
  * WorkManager then runs it again once its constraints hold. That is safe because [TranscriptionManager] saves
  * every chunk as it goes: a restart only has to load the model again.
+ *
+ * Without input it transcribes every waiting note; with [KEY_NOTE_ID] (the bolt, see [enqueueNote]) just that one.
  */
 class TranscriptionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val manager get() = (applicationContext as RecappApp).transcriptions
     private val store get() = (applicationContext as RecappApp).store
 
     override suspend fun doWork(): Result {
-        if (store.pendingNotes().isEmpty()) return Result.success()
-        Log.i(TAG, "Background transcription started, ${store.pendingNotes().size} note(s) waiting")
+        val noteId = inputData.getLong(KEY_NOTE_ID, -1)
+        if (noteId < 0 && store.pendingNotes().isEmpty()) return Result.success()
+        Log.i(TAG, "Background transcription started, ${if (noteId >= 0) "note $noteId" else "${store.pendingNotes().size} note(s) waiting"}")
         // Android 12+ only lets some jobs (the expedited ones) become a foreground service from the background
-        var label = "Transcribing notes"
+        var label = if (noteId >= 0) "Transcribing a note" else "Transcribing notes"
         tryForeground(label)
         try {
             coroutineScope {
@@ -49,7 +57,9 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
                     }
                 }
                 try {
-                    manager.transcribePending { n, total ->
+                    if (noteId >= 0) {
+                        manager.transcribeOne(noteId, inputData.getString(KEY_AUDIO_PATH).orEmpty(), inputData.getLong(KEY_RECORDED_AT, 0))
+                    } else manager.transcribePending { n, total ->
                         label = if (total > 1) "Transcribing note $n of $total" else "Transcribing a note"
                         tryForeground(label)
                     }
@@ -97,8 +107,21 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
         return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "transcription"
-        const val NOTIFICATION_ID = 2
+    companion object {
+        private const val KEY_NOTE_ID = "note_id"
+        private const val KEY_AUDIO_PATH = "audio_path"
+        private const val KEY_RECORDED_AT = "recorded_at"
+
+        /** Runs as soon as possible (expedited), one note at a time; tapping the bolt twice doesn't queue it twice. */
+        fun enqueueNote(context: Context, noteId: Long, audioPath: String, recordedAt: Long) {
+            val request = OneTimeWorkRequestBuilder<TranscriptionWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setInputData(workDataOf(KEY_NOTE_ID to noteId, KEY_AUDIO_PATH to audioPath, KEY_RECORDED_AT to recordedAt))
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("transcribe-note-$noteId", ExistingWorkPolicy.KEEP, request)
+        }
+
+        private const val CHANNEL_ID = "transcription"
+        private const val NOTIFICATION_ID = 2
     }
 }

@@ -71,7 +71,7 @@ class Summarizer(private val engines: ModelEngine) {
 
     /** Calls [onStep] with how many of the [STEPS] passes are done. */
     suspend fun analyse(transcriptWithTimestamps: String, recordedAt: Long, smartDates: Boolean = true, onStep: (Int) -> Unit = {}): NoteAnalysis =
-        withContext(Dispatchers.Default) {
+        withContext(inferenceDispatcher) {
             val transcript = transcriptWithTimestamps.replace(Regex("\\[[0-9.]+-[0-9.]+]\\s*"), "").trim()
             val engine = engines.get()
             var condensedText: String? = null

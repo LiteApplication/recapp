@@ -54,7 +54,10 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
@@ -195,7 +198,8 @@ private fun PlayableNoteCard(
     toggle: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val player = rememberAudioPlayer(note.audioPath, enabled = note.hasAudio)
     LaunchedEffect(player.isPlaying) { if (player.isPlaying) setPlayingId(note.id) }
@@ -215,7 +219,7 @@ private fun PlayableNoteCard(
         hasAudio = note.hasAudio,
         onPlay = player::togglePlayPause,
         onShowTranscript = { open(note.id) },
-        onCopy = { clipboard.setText(AnnotatedString(note.transcript.orEmpty())) },
+        onCopy = { scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("Transcript", note.transcript.orEmpty()))) } },
         onShare = { shareNote(context, note, noteTitle(note)) },
         modifier = modifier,
     )

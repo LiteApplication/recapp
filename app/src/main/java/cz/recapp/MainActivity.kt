@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> return
         }
-        intent?.action = null // don't import again if the intent is delivered twice
+        intent.action = null // don't import again if the intent is delivered twice
         if (uris.isEmpty()) return
         val app = application as RecappApp
         thread {

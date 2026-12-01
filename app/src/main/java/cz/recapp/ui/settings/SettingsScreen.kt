@@ -39,6 +39,7 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+@Suppress("DEPRECATION") // no replacement, it is the system switch itself
 private fun readTouchFeedback(context: Context) =
     android.provider.Settings.System.getInt(context.contentResolver, android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
 
@@ -54,7 +55,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     // Android's own "Touch feedback" switch; when it is off the app has no haptics to offer, so the setting is hidden
     var systemTouchFeedback by remember { mutableStateOf(readTouchFeedback(context)) }
     DisposableEffect(context) {
-        val uri = android.provider.Settings.System.getUriFor(android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED)
+        @Suppress("DEPRECATION") val uri = android.provider.Settings.System.getUriFor(android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED)
         val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) { systemTouchFeedback = readTouchFeedback(context) }
         }

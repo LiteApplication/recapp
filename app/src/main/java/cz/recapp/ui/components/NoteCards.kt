@@ -131,7 +131,7 @@ fun BulletList(lines: List<String>, onLineClick: ((Int) -> Unit)? = null, clicka
         lines.forEachIndexed { index, line ->
             val clickable = onLineClick != null && index < clickableLines
             Row(
-                Modifier.fillMaxWidth().let { if (clickable) it.clickable { onLineClick?.invoke(index) }.padding(vertical = 6.dp) else it },
+                Modifier.fillMaxWidth().let { if (clickable) it.clickable { onLineClick.invoke(index) }.padding(vertical = 6.dp) else it },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

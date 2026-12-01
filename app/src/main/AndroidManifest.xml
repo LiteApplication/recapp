@@ -61,7 +61,4 @@
         <uses-native-library android:name="libOpenCL.so" android:required="false"/>
     </application>
 
-    <uses-permission
-        android:name="android.permission.RECORD_AUDIO" />
-
 </manifest>

@@ -5,14 +5,10 @@ import android.util.Log
 import cz.recapp.R
 import cz.recapp.TAG
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -41,22 +37,31 @@ class TranscriptionManager(
 ) {
     private val transcriber = Transcriber(context, engines)
     private val summarizer = Summarizer(engines)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = Mutex()
 
     private val _states = MutableStateFlow<Map<Long, TranscriptionState>>(emptyMap())
     val states: StateFlow<Map<Long, TranscriptionState>> = _states.asStateFlow()
 
-    /** An empty [audioPath] is the temporary test note of the demo notes. */
+    /**
+     * The bolt. Hands the note to an expedited [TranscriptionWorker], so that Android treats the run as a foreground
+     * service and keeps the process alive, and shows it as running right away.
+     * An empty [audioPath] is the temporary test note of the demo notes.
+     */
     fun transcribeNow(noteId: Long, audioPath: String, recordedAt: Long) {
         if (_states.value[noteId] is TranscriptionState.Running) return
         set(noteId, TranscriptionState.Running())
-        scope.launch {
-            try {
-                gate.withLock { process(noteId, audioPath, recordedAt) }
-            } finally {
-                releaseModelWhenIdle()
+        TranscriptionWorker.enqueueNote(context, noteId, audioPath, recordedAt)
+    }
+
+    /** Transcribes one note, called by the [TranscriptionWorker] of the bolt. */
+    suspend fun transcribeOne(noteId: Long, audioPath: String, recordedAt: Long) {
+        try {
+            gate.withLock {
+                set(noteId, TranscriptionState.Running())
+                process(noteId, audioPath, recordedAt)
             }
+        } finally {
+            releaseModelWhenIdle()
         }
     }
 

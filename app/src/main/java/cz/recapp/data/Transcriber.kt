@@ -38,7 +38,7 @@ class Transcriber(private val context: Context, private val engines: ModelEngine
         onChunk: (Int, String) -> Unit = { _, _ -> },
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): String =
-        withContext(Dispatchers.Default) {
+        withContext(inferenceDispatcher) {
             val pcm = File.createTempFile("transcribe", ".pcm", context.cacheDir)
             try {
                 val samples = AudioDecoder.decodeToPcm16(context, source, pcm)
