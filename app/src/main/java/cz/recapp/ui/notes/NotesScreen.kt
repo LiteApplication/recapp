@@ -412,7 +412,7 @@ private fun NotesList(
                         placeholder = stringResource(R.string.search_notes),
                         onClose = { searching = false; query = "" },
                         focusRequester = searchFocus,
-                        loading = !semanticReady && SemanticModel.isInstalled(app), // the model is being loaded
+                        loading = !semanticReady && SemanticModel.isEnabled(app) && SemanticModel.isInstalled(app), // the model is being loaded
                     )
                 }
             }

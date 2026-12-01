@@ -3,6 +3,8 @@ package cz.recapp.search
 import android.content.Context
 import android.util.Log
 import cz.recapp.TAG
+import cz.recapp.data.inferenceDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +31,7 @@ class SemanticSearch(private val context: Context, private val transcribed: () -
     /** Loads the model and the vectors; does nothing (and [ready] stays false) while the model files are not on the device. */
     suspend fun open() = withContext(Dispatchers.Default) {
         searchOpen = true
-        if (!SemanticModel.isInstalled(context)) return@withContext
+        if (!SemanticModel.isEnabled(context) || !SemanticModel.isInstalled(context)) return@withContext
         try {
             index.prune(transcribed())
             embedder.load()
@@ -52,16 +54,40 @@ class SemanticSearch(private val context: Context, private val transcribed: () -
         index.search(embedder.embedQuery(query), limit)
     }
 
+    class IndexItem(val noteId: Long, val title: String?, val summary: String?, val transcript: String)
+
     /** Embeds a transcribed note (slow, call off the main thread). Does nothing while the model is not on the device. */
     fun indexNote(noteId: Long, title: String?, summary: String?, transcript: String) {
-        if (!SemanticModel.isInstalled(context)) return
+        if (!SemanticModel.isEnabled(context) || !SemanticModel.isInstalled(context)) return
         indexing.incrementAndGet()
         try {
-            val vectors = Chunker.forNote(summary, transcript).map { embedder.embedDocument(it, title) }
-            if (vectors.isNotEmpty()) index.write(noteId, vectors)
+            embedNote(noteId, title, summary, transcript)
         } finally {
             if (indexing.decrementAndGet() == 0 && !searchOpen) embedder.close()
         }
+    }
+
+    /** Embeds the [items] that are not in the index yet, with the model loaded once. Returns how many were done. */
+    suspend fun indexMissing(items: List<IndexItem>): Int = withContext(inferenceDispatcher) {
+        if (!SemanticModel.isEnabled(context) || !SemanticModel.isInstalled(context)) return@withContext 0
+        val missing = items.filter { !index.has(it.noteId) }
+        if (missing.isEmpty()) return@withContext 0
+        indexing.incrementAndGet()
+        try {
+            for (item in missing) {
+                ensureActive() // stop between notes when the work is cancelled, or Smart search was turned off
+                if (!SemanticModel.isEnabled(context)) break
+                embedNote(item.noteId, item.title, item.summary, item.transcript)
+            }
+            missing.size
+        } finally {
+            if (indexing.decrementAndGet() == 0 && !searchOpen) embedder.close()
+        }
+    }
+
+    private fun embedNote(noteId: Long, title: String?, summary: String?, transcript: String) {
+        val vectors = Chunker.forNote(summary, transcript).map { embedder.embedDocument(it, title) }
+        if (vectors.isNotEmpty()) index.write(noteId, vectors)
     }
 
     fun remove(noteIds: Collection<Long>) = index.remove(noteIds)

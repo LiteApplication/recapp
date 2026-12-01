@@ -31,7 +31,7 @@ class SemanticModelDownloader(private val context: Context) {
     private val packs by lazy { AssetPackManagerFactory.getInstance(context) }
 
     fun ensure(wifiOnly: Boolean, viaPlay: Boolean) {
-        if (SemanticModel.isInstalled(context)) return
+        if (!SemanticModel.isEnabled(context) || SemanticModel.isInstalled(context)) return
         if (viaPlay) fromPlay(wifiOnly) else enqueue(wifiOnly)
     }
 
@@ -79,6 +79,7 @@ class SemanticModelDownloader(private val context: Context) {
                     if (tmp.length() != file.size || !tmp.renameTo(target)) { tmp.delete(); throw IOException("Could not save ${file.name}") }
                 }
                 runCatching { packs.removePack(PACK) }
+                SemanticIndexWorker.enqueue(context) // the notes transcribed before the files were here
             } catch (e: Exception) {
                 Log.w(TAG, "Could not take the search model from the Play pack", e)
                 enqueue(wifiOnly = true)
@@ -129,6 +130,7 @@ class SemanticModelDownloader(private val context: Context) {
 class SemanticModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = try {
         (applicationContext as RecappApp).semanticModels.downloadAll()
+        SemanticIndexWorker.enqueue(applicationContext) // the notes transcribed before the files were here
         Result.success()
     } catch (e: IOException) {
         Log.i(TAG, "Search model download failed: ${e.message}")

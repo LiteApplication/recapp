@@ -38,6 +38,7 @@ class RecappApp : Application() {
                         scheduler.schedule()
                         // Phones that already have a chat model get the files of the search too (no-op once they are there)
                         semanticModels.ensure(getSharedPreferences("recapp", 0).getBoolean("wifi_only", true), viaPlay = false)
+                        cz.recapp.search.SemanticIndexWorker.enqueue(this@RecappApp)
                     }
                 }
         }

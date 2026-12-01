@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.text.format.Formatter
 import cz.recapp.RecappApp
+import cz.recapp.search.SemanticIndexWorker
 import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
 import cz.recapp.data.installedFromPlay
@@ -65,6 +66,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var toDelete by remember { mutableStateOf<LocalModel?>(null) }
     var wifiOnly by rememberSaveable { mutableStateOf(prefs.getBoolean("wifi_only", true)) }
     var haptics by rememberSaveable { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    var smartSearch by rememberSaveable { mutableStateOf(prefs.getBoolean("smart_search", true)) }
     var smartDates by rememberSaveable { mutableStateOf(prefs.getBoolean("smart_dates", false)) }
     // 0 = at night while charging, 1 = while charging, 2 = as soon as the recording ends
     var schedule by rememberSaveable { mutableStateOf(prefs.getInt("transcribe_schedule", 0)) }
@@ -249,7 +251,26 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             Text("Until the model is ready, recordings are saved and wait.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(24.dp))
-        SectionLabel("THINGS TO REMEMBER", startPadding = 0.dp)
+        SectionLabel("SMART FEATURES", startPadding = 0.dp)
+        SwitchRow(
+            label = "Smart search",
+            checked = smartSearch,
+            onCheckedChange = {
+                smartSearch = it
+                prefs.edit().putBoolean("smart_search", it).apply()
+                // Turned back on: fetch the search files if they were never downloaded
+                if (it) {
+                    (context.applicationContext as RecappApp).semanticModels.ensure(prefs.getBoolean("wifi_only", true), viaPlay = false)
+                    SemanticIndexWorker.enqueue(context)
+                }
+            },
+        )
+        Text(
+            "Finds notes by meaning, not only by the exact words, using a small model on this device. When off, the search only matches the words you type. Notes you already have are prepared for it in the background.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
         SwitchRow(
             label = "Smart date recognition",
             checked = smartDates,

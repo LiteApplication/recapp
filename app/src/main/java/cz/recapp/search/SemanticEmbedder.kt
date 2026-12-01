@@ -17,6 +17,9 @@ object SemanticModel {
     /** Half of the cores of the device (4 of 8 was the fastest on the test phone, more threads did not help), at least one. */
     fun defaultThreads() = maxOf(1, Runtime.getRuntime().availableProcessors() / 2)
 
+    /** The "Smart search" switch in Settings, on unless the user turned it off. */
+    fun isEnabled(context: Context) = context.getSharedPreferences("recapp", 0).getBoolean("smart_search", true)
+
     fun isInstalled(context: Context) = File(dir(context), MODEL_FILE).exists() && File(dir(context), TOKENIZER_FILE).exists()
 }
 
