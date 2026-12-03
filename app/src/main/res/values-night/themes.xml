@@ -2,4 +2,9 @@
 <resources>
 
     <style name="Theme.Recapp" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.Recapp.Transparent" parent="Theme.Recapp">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>
