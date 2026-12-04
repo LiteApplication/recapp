@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
+import android.widget.RemoteViews
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -53,43 +55,20 @@ class RecordingService : Service() {
         stopSelf()
     }
 
-    // Swiping the app away, or the system tearing the service down: save what we have.
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        recorder.stop()
-        notifyStopped()
-        stopForegroundAndSelf()
-    }
-
     override fun onDestroy() {
         recorder.stop()
         super.onDestroy()
     }
 
-    private fun notifyStopped() {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(STOPPED_CHANNEL_ID, getString(R.string.recording_stopped_channel), NotificationManager.IMPORTANCE_DEFAULT)
-        )
-        val openApp = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        nm.notify(
-            STOPPED_NOTIFICATION_ID,
-            NotificationCompat.Builder(this, STOPPED_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle(getString(R.string.recording_stopped_title))
-                .setContentText(getString(R.string.recording_stopped_text))
-                .setContentIntent(openApp)
-                .setAutoCancel(true)
-                .build()
-        )
-    }
-
     private fun buildNotification(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID) // was IMPORTANCE_LOW, which hid the notification in the silent section
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.recording_channel), NotificationManager.IMPORTANCE_LOW)
+            // Normal importance so it shows at the top, but no sound or vibration
+            NotificationChannel(CHANNEL_ID, getString(R.string.recording_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
         )
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
@@ -99,24 +78,32 @@ class RecordingService : Service() {
             this, 1, Intent(this, RecordingService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Custom body in the system's own decorated frame, so it keeps the phone's theme (and Material You colors)
+        val base = SystemClock.elapsedRealtime()
+        fun body(layout: Int) = RemoteViews(packageName, layout).apply {
+            setChronometer(R.id.notification_timer, base, null, true)
+            setOnClickPendingIntent(R.id.notification_stop, stop)
+        }
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_tile_mic)
             .setContentTitle(getString(R.string.recording_notification_title))
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(body(R.layout.notification_recording_compact))
+            .setCustomBigContentView(body(R.layout.notification_recording))
             .setContentIntent(openApp)
             .setOngoing(true)
-            .setUsesChronometer(true)
+            .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, getString(R.string.stop_recording), stop)
             .build()
     }
 
     companion object {
         private const val ACTION_START = "cz.recapp.action.START_RECORDING"
         private const val ACTION_STOP = "cz.recapp.action.STOP_RECORDING"
-        private const val CHANNEL_ID = "recording"
+        private const val OLD_CHANNEL_ID = "recording"
+        private const val CHANNEL_ID = "recording_live"
         private const val NOTIFICATION_ID = 1
-        private const val STOPPED_CHANNEL_ID = "recording_stopped"
-        private const val STOPPED_NOTIFICATION_ID = 4
 
         fun start(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, RecordingService::class.java).setAction(ACTION_START)

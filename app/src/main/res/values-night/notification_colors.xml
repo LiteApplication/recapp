@@ -1,0 +1,4 @@
+<resources>
+    <color name="notif_stop_bg">#FF8C1D18</color>
+    <color name="notif_stop_text">#FFF9DEDC</color>
+</resources>

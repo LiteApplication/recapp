@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/recording_channel"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+
+    <Chronometer
+        android:id="@+id/notification_timer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:fontFeatureSettings="tnum"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification"
+        android:textSize="18sp" />
+
+    <LinearLayout
+        android:id="@+id/notification_stop"
+        android:layout_width="56dp"
+        android:layout_height="40dp"
+        android:background="@drawable/notification_button_bg"
+        android:contentDescription="@string/stop_recording"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_notification_stop" />
+    </LinearLayout>
+</LinearLayout>

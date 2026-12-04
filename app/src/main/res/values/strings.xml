@@ -19,9 +19,6 @@
     <string name="voice_memo">Voice memo</string>
     <string name="recording_channel">Recording</string>
     <string name="recording_notification_title">Recording in progress</string>
-    <string name="recording_stopped_channel">Recording stopped</string>
-    <string name="recording_stopped_title">Recording stopped</string>
-    <string name="recording_stopped_text">The app was closed, so the recording was saved and stopped.</string>
     <string name="import_failed">Could not import the shared audio</string>
     <plurals name="imported_notes">
         <item quantity="one">Added %d voice note, it will be transcribed soon</item>
