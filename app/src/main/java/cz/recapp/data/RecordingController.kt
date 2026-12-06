@@ -59,8 +59,15 @@ class RecordingController(
         try {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
             // Ogg/Opus is a streamable container so if the app dies mid-recording the file is still playable up to that point.
-            r.setOutputFormat(MediaRecorder.OutputFormat.OGG)
-            r.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
+            // Android 8/9 can't record Opus: AAC in ADTS is streamable too. The file keeps the .ogg name, it never leaves
+            // the app and the players/decoders read the format from the content, not the name.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                r.setOutputFormat(MediaRecorder.OutputFormat.OGG)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
+            } else {
+                r.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS)
+                r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            }
             r.setAudioChannels(1)
             r.setAudioSamplingRate(16_000) // speech; also what transcription models expect
             r.setAudioEncodingBitRate(32_000)

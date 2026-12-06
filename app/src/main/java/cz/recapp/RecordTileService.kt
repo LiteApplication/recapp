@@ -1,5 +1,6 @@
 package cz.recapp
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -40,6 +41,7 @@ class RecordTileService : TileService() {
             )
         } else {
             @Suppress("DEPRECATION")
+            @SuppressLint("StartActivityAndCollapseDeprecated") // only reached below Android 14, where it's the sole option
             startActivityAndCollapse(intent)
         }
     }

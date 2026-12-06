@@ -11,7 +11,7 @@ import androidx.compose.runtime.compositionLocalOf
 /**
  * Haptic vocabulary of the app. Every call is a no-op when [allowed] says no (setting off, or a recording is running,
  * because the motor would be picked up by the microphone). Uses the phone's vibration primitives when it has them
- * and the predefined effects otherwise.
+ * and the predefined effects otherwise (a short one-shot buzz before Android 10, which has neither).
  */
 class Haptics(private val vibrator: Vibrator?, private val enabled: () -> Boolean, private val recording: () -> Boolean = { false }) {
 
@@ -24,17 +24,31 @@ class Haptics(private val vibrator: Vibrator?, private val enabled: () -> Boolea
 
     // areAllPrimitivesSupported is a binder call, too slow to repeat on every touch
     private val supportCache = HashMap<Int, Boolean>()
-    private fun supported(v: Vibrator, primitive: Int) = supportCache.getOrPut(primitive) { v.areAllPrimitivesSupported(primitive) }
+    private fun supported(v: Vibrator, primitive: Int) =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportCache.getOrPut(primitive) { v.areAllPrimitivesSupported(primitive) }
 
     private fun play(fallback: Int, vararg steps: Step, duringRecording: Boolean = false) {
         val v = vibrator ?: return
         if (!enabled() || (recording() && !duringRecording)) return
-        val effect = if (steps.all { supported(v, it.primitive) }) {
-            VibrationEffect.startComposition().apply {
-                steps.forEach { addPrimitive(it.primitive, it.scale.coerceIn(0.05f, 1f), it.delayMs) }
-            }.compose()
-        } else VibrationEffect.createPredefined(fallback)
+        val effect = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && steps.all { supported(v, it.primitive) } ->
+                VibrationEffect.startComposition().apply {
+                    steps.forEach { addPrimitive(it.primitive, it.scale.coerceIn(0.05f, 1f), it.delayMs) }
+                }.compose()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> VibrationEffect.createPredefined(fallback)
+            else -> legacyEffect(v, fallback)
+        }
         v.vibrate(effect)
+    }
+
+    /** Android 8/9 have no predefined effects: a one-shot buzz whose length (and strength, when the motor can) follows the effect. */
+    private fun legacyEffect(v: Vibrator, fallback: Int): VibrationEffect {
+        val (ms, amplitude) = when (fallback) {
+            VibrationEffect.EFFECT_TICK -> 8L to 80
+            VibrationEffect.EFFECT_HEAVY_CLICK -> 30L to 255
+            else -> 15L to 180 // EFFECT_CLICK
+        }
+        return VibrationEffect.createOneShot(ms, if (v.hasAmplitudeControl()) amplitude else VibrationEffect.DEFAULT_AMPLITUDE)
     }
 
     /** Lightest feedback: finger touches a control. */

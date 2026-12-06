@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "cz.recapp"
-        minSdk = 30
+        minSdk = 27
         targetSdk = 37
         versionCode = 11
         versionName = "1.4.0"

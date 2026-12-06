@@ -3,6 +3,7 @@ package cz.recapp.data
 import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
+import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
@@ -29,8 +30,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** True when the app was installed by Google Play, the only case where the model can come from Play. */
-fun installedFromPlay(context: Context): Boolean =
-    runCatching { context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == "com.android.vending" }.getOrDefault(false)
+fun installedFromPlay(context: Context): Boolean = runCatching {
+    val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+    } else {
+        @Suppress("DEPRECATION") context.packageManager.getInstallerPackageName(context.packageName)
+    }
+    installer == "com.android.vending"
+}.getOrDefault(false)
 
 /** The on-device models the user can choose from (public LiteRT-LM builds from litert-community). */
 enum class LocalModel(
