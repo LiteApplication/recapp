@@ -23,7 +23,9 @@ import cz.recapp.RecappApp
 import cz.recapp.search.SemanticIndexWorker
 import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
+import cz.recapp.data.fitsDevice
 import cz.recapp.data.installedFromPlay
+import cz.recapp.data.selectedModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Delete
@@ -49,9 +51,10 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("recapp", 0)
     val downloader = (context.applicationContext as RecappApp).downloader
-    val models = LocalModel.entries
-    var model by rememberSaveable { mutableStateOf(LocalModel.fromId(prefs.getString("model_id", null))) }
+    var model by rememberSaveable { mutableStateOf(selectedModel(context)) }
     val states = downloader.states.collectAsState().value
+    // A model too big for this phone is not offered; it only stays listed while it takes up storage, so it can be deleted
+    val models = LocalModel.entries.filter { it.fitsDevice(context) || states.getValue(it) != ModelState.Missing() }
     val state = states.getValue(model)
     // Android's own "Touch feedback" switch; when it is off the app has no haptics to offer, so the setting is hidden
     var systemTouchFeedback by remember { mutableStateOf(readTouchFeedback(context)) }
@@ -126,12 +129,17 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
         SectionLabel("CHOOSE A MODEL", startPadding = 0.dp)
         RadioOptionGroup(
             options = models.map { it.title },
-            supporting = models.map { "${it.tagline} · ${Formatter.formatShortFileSize(context, it.sizeBytes)}" },
+            supporting = models.map {
+                val note = if (it.fitsDevice(context)) it.tagline else "Too big for this phone"
+                "$note · ${Formatter.formatShortFileSize(context, it.sizeBytes)}"
+            },
             selectedIndex = models.indexOf(model),
             enabled = state !is ModelState.Downloading,
             onSelect = {
-                model = models[it]
-                prefs.edit().putString("model_id", model.id).apply()
+                if (models[it].fitsDevice(context)) {
+                    model = models[it]
+                    prefs.edit().putString("model_id", model.id).apply()
+                }
             },
             titleSuffix = {
                 if (states.getValue(models[it]) == ModelState.Ready) {
@@ -144,7 +152,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
                 }
             },
             trailing = {
-                if (states.getValue(models[it]) == ModelState.Ready) {
+                if (states.getValue(models[it]) == ModelState.Ready || !models[it].fitsDevice(context)) {
                     IconButton(onClick = { toDelete = models[it] }) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Delete ${models[it].title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

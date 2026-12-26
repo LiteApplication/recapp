@@ -46,11 +46,17 @@ enum class LocalModel(
     val fileName: String,
     val sizeBytes: Long,
     val tagline: String,
+    /** RAM the phone must have in total to offer the model. */
+    val minTotalRam: Long,
+    /** RAM that must be free to load it on the CPU: the peak in the model card's Android benchmark, rounded up. */
+    val freeRamForCpu: Long,
+    /** The same for the GPU or TPU, an estimate as the card leaves the GPU's own buffers out. */
+    val freeRamForGpu: Long,
     /** Play Asset Delivery packs holding the model in order (a pack is 1.5 GB at most), empty when it is only on Hugging Face. */
     val playPacks: List<String> = emptyList(),
 ) {
-    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_588_147_712L, "Faster, less accurate", listOf("model_e2b_1", "model_e2b_2")),
-    E4B("e4b", "Gemma 4 E4B", "gemma-4-E4B-it.litertlm", 3_659_530_240L, "Slower, more accurate");
+    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_588_147_712L, "Faster, less accurate", 0L, 1_800_000_000L, 2_500_000_000L, listOf("model_e2b_1", "model_e2b_2")),
+    E4B("e4b", "Gemma 4 E4B", "gemma-4-E4B-it.litertlm", 3_659_530_240L, "Slower, more accurate", 10_000_000_000L, 3_300_000_000L, 4_000_000_000L); // 12 GB phones and up
 
     /** The file of the model inside the pack with this index in [playPacks]. */
     fun packAsset(index: Int) = "$fileName.part${index + 1}"

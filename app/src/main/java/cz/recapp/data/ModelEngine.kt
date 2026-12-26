@@ -37,9 +37,9 @@ class ModelEngine(private val context: Context, private val downloader: ModelDow
     /** The model picked in the settings if it's downloaded, otherwise any downloaded one. */
     fun readyModel(): LocalModel? {
         val states = downloader.states.value
-        val selected = LocalModel.fromId(context.getSharedPreferences("recapp", 0).getString("model_id", null))
+        val selected = selectedModel(context)
         return if (states[selected] == ModelState.Ready) selected
-        else LocalModel.entries.firstOrNull { states[it] == ModelState.Ready }
+        else LocalModel.entries.firstOrNull { states[it] == ModelState.Ready && it.fitsDevice(context) }
     }
 
     /** Loads the engine on first use (slow, call off the main thread) and returns it. */
@@ -54,7 +54,10 @@ class ModelEngine(private val context: Context, private val downloader: ModelDow
 
         val file = File(context.filesDir, "models/${model.fileName}")
         val failures = mutableListOf<String>()
-        for (t in text) for (a in audio) {
+        // Checked after close(), so the memory of the previous model counts as free
+        val fitting = model.backendsThatFit(context, text)
+        if (fitting.isEmpty()) throw LowMemoryException()
+        for (t in fitting) for (a in audio) {
             val candidate = Engine(
                 EngineConfig(
                     modelPath = file.absolutePath,

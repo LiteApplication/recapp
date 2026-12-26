@@ -138,6 +138,10 @@ class TranscriptionManager(
         } catch (e: CancellationException) {
             _states.update { it - noteId } // the saved chunks are kept, the next run continues from them
             throw e
+        } catch (e: LowMemoryException) {
+            Log.w(TAG, "Not enough free memory to transcribe $noteId")
+            set(noteId, TranscriptionState.Failed(e.message!!))
+            throw e // the other notes can't run either
         } catch (e: Throwable) {
             Log.e(TAG, "Transcription of $noteId failed", e)
             set(noteId, TranscriptionState.Failed("Transcription failed, try again"))

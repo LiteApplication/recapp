@@ -19,8 +19,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import cz.recapp.RecappApp
-import cz.recapp.data.LocalModel
 import cz.recapp.data.installedFromPlay
+import cz.recapp.data.selectedModel
 import cz.recapp.ui.components.ConfirmDialog
 import cz.recapp.ui.components.NoteListRow
 import cz.recapp.ui.components.NoteSummaryCard
@@ -39,7 +39,7 @@ fun OnboardingScreen(onFinish: (Boolean) -> Unit) {
     // Whatever the answer, move on: recording asks again if the permission is still missing
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step++ }
     var confirmMobileData by rememberSaveable { mutableStateOf(false) }
-    val model = remember { LocalModel.fromId(context.getSharedPreferences("recapp", 0).getString("model_id", null)) }
+    val model = remember { selectedModel(context) }
 
     // On the Play version the download starts right here, Play does it in the background; otherwise Settings does it
     fun download() {
