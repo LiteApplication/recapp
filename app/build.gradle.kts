@@ -89,7 +89,7 @@ dependencies {
 
     // LiteRT for local inference
     implementation(libs.litertlm.android)
-    // Plain LiteRT runs the EmbeddingGemma model for the semantic search
+    // Plain LiteRT runs the EmbeddingGemma model for the semantic search, in the same build that LiteRT-LM depends on
     implementation(libs.litert)
 
     implementation(libs.androidx.navigation.compose)

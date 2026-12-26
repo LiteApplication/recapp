@@ -48,20 +48,32 @@ enum class LocalModel(
     val tagline: String,
     /** RAM the phone must have in total to offer the model. */
     val minTotalRam: Long,
-    /** RAM that must be free to load it on the CPU: the peak in the model card's Android benchmark, rounded up. */
+    /**
+     * RAM that must be free to load it on the CPU. For E4B less than its peak of about 3.2 GB: Android drops cached apps
+     * to make room, which the free memory reported beforehand does not include.
+     */
     val freeRamForCpu: Long,
     /** The same for the GPU or TPU, an estimate as the card leaves the GPU's own buffers out. */
     val freeRamForGpu: Long,
     /** Play Asset Delivery packs holding the model in order (a pack is 1.5 GB at most), empty when it is only on Hugging Face. */
     val playPacks: List<String> = emptyList(),
+    /** Hugging Face commit the file is downloaded from; [sizeBytes] is its size there, so change them together. */
+    private val revision: String,
+    /** Size of the file that earlier versions of the app downloaded, which keeps working. */
+    val previousSizeBytes: Long,
 ) {
-    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_588_147_712L, "Faster, less accurate", 0L, 1_800_000_000L, 2_500_000_000L, listOf("model_e2b_1", "model_e2b_2")),
-    E4B("e4b", "Gemma 4 E4B", "gemma-4-E4B-it.litertlm", 3_659_530_240L, "Slower, more accurate", 10_000_000_000L, 3_300_000_000L, 4_000_000_000L); // 12 GB phones and up
+    E2B("e2b", "Gemma 4 E2B", "gemma-4-E2B-it.litertlm", 2_481_831_936L, "Faster, less accurate", 0L, 1_800_000_000L, 2_500_000_000L, listOf("model_e2b_1", "model_e2b_2"),
+        "c6a1202a829ddd234650c1adaebfa7215c935c8b", 2_588_147_712L),
+    E4B("e4b", "Gemma 4 E4B", "gemma-4-E4B-it.litertlm", 3_486_040_064L, "Slower, more accurate", 10_000_000_000L, 2_000_000_000L, 4_000_000_000L, // 12 GB phones and up
+        revision = "b36a48015f01c40eb6f973fc4dd3b7e67d1f734e", previousSizeBytes = 3_659_530_240L);
 
     /** The file of the model inside the pack with this index in [playPacks]. */
     fun packAsset(index: Int) = "$fileName.part${index + 1}"
 
-    val url get() = "https://huggingface.co/litert-community/gemma-4-$suffix-it-litert-lm/resolve/main/$fileName"
+    val url get() = "https://huggingface.co/litert-community/gemma-4-$suffix-it-litert-lm/resolve/$revision/$fileName"
+
+    /** Named after the revision, so that a download is never resumed with the bytes of another file. */
+    val partName get() = "$fileName.${revision.take(8)}.part"
     private val suffix get() = name
 
     companion object {
@@ -89,10 +101,16 @@ class ModelDownloader(private val context: Context) {
     val states: StateFlow<Map<LocalModel, ModelState>> = _states
 
     fun file(model: LocalModel) = File(dir, model.fileName)
-    private fun partFile(model: LocalModel) = File(dir, model.fileName + ".part")
+    private fun partFile(model: LocalModel) = File(dir, model.partName)
 
-    private fun initialState(model: LocalModel): ModelState =
-        if (file(model).length() == model.sizeBytes) ModelState.Ready else ModelState.Missing(partialBytes = partFile(model).length())
+    private fun initialState(model: LocalModel): ModelState {
+        // Left by earlier versions, which downloaded an unpinned file: complete if the file had already changed to the pinned one
+        val old = File(dir, model.fileName + ".part")
+        if (old.length() == model.sizeBytes) old.renameTo(file(model)) else old.delete()
+        val size = file(model).length()
+        return if (size == model.sizeBytes || size == model.previousSizeBytes) ModelState.Ready
+        else ModelState.Missing(partialBytes = partFile(model).length())
+    }
 
     private fun set(model: LocalModel, state: ModelState) {
         _states.value = _states.value + (model to state)
