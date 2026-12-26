@@ -1,0 +1,76 @@
+name: Release to Google Play
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches versionName
+        run: |
+          name=$(sed -n 's/^ *versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if [ "v$name" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $name"
+            exit 1
+          fi
+
+      # The models and the bundle containing them take several GB
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run the unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Download the models
+        run: scripts/fetch-models.sh "$RUNNER_TEMP/models"
+
+      - name: Build the signed bundle
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          RECAPP_STORE_PASSWORD: ${{ secrets.RECAPP_STORE_PASSWORD }}
+          RECAPP_KEY_ALIAS: ${{ secrets.RECAPP_KEY_ALIAS }}
+          RECAPP_KEY_PASSWORD: ${{ secrets.RECAPP_KEY_PASSWORD }}
+        run: |
+          # Without the keystore Gradle would silently build an unsigned bundle
+          : "${KEYSTORE_BASE64:?secret is not set}"
+          export RECAPP_STORE_FILE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RECAPP_STORE_FILE"
+          # An unset secret is an empty variable, which would win over the fallback to the store password
+          [ -n "$RECAPP_KEY_PASSWORD" ] || unset RECAPP_KEY_PASSWORD
+          ./gradlew :app:bundleRelease
+
+      - name: Upload to Google Play
+        env:
+          SUPPLY_JSON_KEY_DATA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+        run: |
+          : "${SUPPLY_JSON_KEY_DATA:?secret PLAY_SERVICE_ACCOUNT_JSON is not set}"
+          fastlane supply \
+            --package_name cz.recapp \
+            --aab app/build/outputs/bundle/release/app-release.aab \
+            --track "$TRACK" \
+            --release_status completed \
+            --timeout 1800 \
+            --skip_upload_apk true \
+            --skip_upload_metadata true \
+            --skip_upload_changelogs true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true
