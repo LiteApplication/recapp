@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -275,7 +275,7 @@ fun NoteListRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(height)
+            .heightIn(min = height) // grows for a title of two or more lines
             .then(press.modifier)
             .background(background)
             .combinedClickable(
@@ -284,7 +284,7 @@ fun NoteListRow(
                 onClick = onClick,
                 onLongClick = onLongClick?.let { longClick -> { haptics.heavy(); longClick() } },
             )
-            .padding(start = 16.dp, end = 8.dp),
+            .padding(start = 16.dp, top = 10.dp, end = 8.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
