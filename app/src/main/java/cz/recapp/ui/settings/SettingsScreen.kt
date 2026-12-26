@@ -23,8 +23,10 @@ import cz.recapp.RecappApp
 import cz.recapp.search.SemanticIndexWorker
 import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
+import cz.recapp.data.PREF_IGNORE_MEMORY_LIMITS
 import cz.recapp.data.fitsDevice
 import cz.recapp.data.installedFromPlay
+import cz.recapp.data.memoryLimitsIgnored
 import cz.recapp.data.selectedModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -52,6 +54,13 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     val prefs = context.getSharedPreferences("recapp", 0)
     val downloader = (context.applicationContext as RecappApp).downloader
     var model by rememberSaveable { mutableStateOf(selectedModel(context)) }
+    var ignoreLimits by rememberSaveable { mutableStateOf(memoryLimitsIgnored(context)) }
+    var confirmIgnoreLimits by rememberSaveable { mutableStateOf(false) }
+    fun setIgnoreLimits(ignore: Boolean) {
+        ignoreLimits = ignore
+        prefs.edit().putBoolean(PREF_IGNORE_MEMORY_LIMITS, ignore).apply()
+        model = selectedModel(context) // a model that is too big can't stay selected once the limits are back
+    }
     val states = downloader.states.collectAsState().value
     // A model too big for this phone is not offered; it only stays listed while it takes up storage, so it can be deleted
     val models = LocalModel.entries.filter { it.fitsDevice(context) || states.getValue(it) != ModelState.Missing() }
@@ -93,6 +102,14 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
             onDismiss = { toDelete = null },
         )
     }
+
+    if (confirmIgnoreLimits) ConfirmDialog(
+        title = "Ignore memory limits?",
+        text = "Loading a model without enough memory can freeze the phone and make Android close Recapp. You can turn this off again at any time.",
+        confirmLabel = "Ignore limits",
+        onConfirm = { setIgnoreLimits(true); confirmIgnoreLimits = false },
+        onDismiss = { confirmIgnoreLimits = false },
+    )
 
     Column(
         modifier = Modifier
@@ -158,6 +175,17 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
                     }
                 }
             },
+        )
+
+        SwitchRow(
+            label = "Ignore memory limits",
+            checked = ignoreLimits,
+            onCheckedChange = { if (it) confirmIgnoreLimits = true else setIgnoreLimits(false) },
+        )
+        Text(
+            "Offers every model and loads it even when too little memory seems free.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         // Everything about downloading only matters while the selected model is not on the device yet
