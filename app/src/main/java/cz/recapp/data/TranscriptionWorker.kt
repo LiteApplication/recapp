@@ -67,9 +67,10 @@ class TranscriptionWorker(context: Context, params: WorkerParameters) : Coroutin
                     progress.cancel()
                 }
             }
-        } catch (e: LowMemoryException) {
-            // The queued run of all the notes tries again later. A single note (the bolt) stays waiting for that run.
-            return if (noteId < 0) Result.retry() else Result.success()
+        } catch (e: ModelLoadException) {
+            // Short on memory, the queued run of all the notes tries again later; a single note (the bolt) stays waiting
+            // for that run. After a crash there is nothing to retry.
+            return if (e is LowMemoryException && noteId < 0) Result.retry() else Result.success()
         } catch (e: CancellationException) {
             Log.i(TAG, "Background transcription stopped, it continues at the next chunk")
             throw e

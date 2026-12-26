@@ -138,8 +138,8 @@ class TranscriptionManager(
         } catch (e: CancellationException) {
             _states.update { it - noteId } // the saved chunks are kept, the next run continues from them
             throw e
-        } catch (e: LowMemoryException) {
-            Log.w(TAG, "Not enough free memory to transcribe $noteId")
+        } catch (e: ModelLoadException) {
+            Log.w(TAG, "Not loading the model for $noteId: ${e.message}")
             set(noteId, TranscriptionState.Failed(e.message!!))
             throw e // the other notes can't run either
         } catch (e: Throwable) {

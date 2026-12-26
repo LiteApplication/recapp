@@ -25,6 +25,7 @@ import cz.recapp.data.LocalModel
 import cz.recapp.data.ModelState
 import cz.recapp.data.PREF_IGNORE_MEMORY_LIMITS
 import cz.recapp.data.fitsDevice
+import cz.recapp.data.forgetLoadCrashes
 import cz.recapp.data.installedFromPlay
 import cz.recapp.data.memoryLimitsIgnored
 import cz.recapp.data.selectedModel
@@ -58,6 +59,7 @@ fun SettingsScreen(onBack: () -> Unit, backLabel: String = "Notes", onDebugClick
     var confirmIgnoreLimits by rememberSaveable { mutableStateOf(false) }
     fun setIgnoreLimits(ignore: Boolean) {
         ignoreLimits = ignore
+        if (ignore) forgetLoadCrashes(context) // asking to try anyway includes what crashed before
         prefs.edit().putBoolean(PREF_IGNORE_MEMORY_LIMITS, ignore).apply()
         model = selectedModel(context) // a model that is too big can't stay selected once the limits are back
     }

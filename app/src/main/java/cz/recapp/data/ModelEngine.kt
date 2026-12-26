@@ -55,7 +55,9 @@ class ModelEngine(private val context: Context, private val downloader: ModelDow
         val file = File(context.filesDir, "models/${model.fileName}")
         val failures = mutableListOf<String>()
         // Checked after close(), so the memory of the previous model counts as free
-        val fitting = model.backendsThatFit(context, text)
+        val safe = backendsThatDidNotCrash(context, model, text)
+        if (safe.isEmpty()) throw CrashedBeforeException()
+        val fitting = model.backendsThatFit(context, safe)
         if (fitting.isEmpty()) throw LowMemoryException()
         for (t in fitting) for (a in audio) {
             val candidate = Engine(
@@ -68,7 +70,7 @@ class ModelEngine(private val context: Context, private val downloader: ModelDow
             )
             val start = SystemClock.elapsedRealtime()
             try {
-                candidate.initialize()
+                guardedLoad(context, model, t) { candidate.initialize() }
             } catch (e: Throwable) {
                 Log.w(TAG, "Backend ${t.label}/${a.label} failed: ${e.message}")
                 failures += "${t.label}/${a.label}: ${e.message}"

@@ -15,8 +15,15 @@ const val PREF_IGNORE_MEMORY_LIMITS = "ignore_memory_limits"
 fun memoryLimitsIgnored(context: Context): Boolean =
     context.getSharedPreferences("recapp", 0).getBoolean(PREF_IGNORE_MEMORY_LIMITS, false)
 
-/** Thrown instead of loading a model when too little memory is free; a later run may have more. */
-class LowMemoryException : Exception("Not enough free memory, close other apps or wait for tonight")
+/** Thrown instead of loading a model that would likely take the app down. */
+open class ModelLoadException(message: String) : Exception(message)
+
+/** Too little memory is free; a later run may have more. */
+class LowMemoryException : ModelLoadException("Not enough free memory, close other apps or wait for tonight")
+
+/** Every way of loading the model has crashed the app before, so trying again is pointless. */
+class CrashedBeforeException :
+    ModelLoadException("Loading the model crashed the app. To retry, turn on Ignore memory limits in Settings")
 
 private fun memoryInfo(context: Context) = ActivityManager.MemoryInfo().also {
     context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
